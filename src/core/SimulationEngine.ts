@@ -5330,6 +5330,7 @@ export class SimulationEngine {
           this.spawnEncounterNpc(actor);
         },
         despawnNpc: (npcId) => this.despawnEncounterNpc(npcId),
+        refreshEngineRules: () => this.refreshEncounterRules(false),
       },
       this.mechanicsConfig,
     );

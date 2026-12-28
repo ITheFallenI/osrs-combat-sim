@@ -1,3 +1,4 @@
+import type { EncounterModifierSelection } from '../../core/encounters/encounterFactory';
 import type { ColosseumModifierId } from '../colosseum/modifiers/definitions';
 
 /**
@@ -12,6 +13,15 @@ export type SolHereditEncounterCommand =
       readonly wave: number;
       readonly modifierId: ColosseumModifierId;
     }
+  /** Live practice aid: replace the active Colosseum modifier tiers mid-fight without restarting. */
+  | {
+      readonly encounter: 'sol_heredit';
+      readonly type: 'set-live-modifiers';
+      readonly modifiers: EncounterModifierSelection;
+      readonly resetDoom?: boolean;
+    }
+  /** Live practice aid: clear accumulated Doom stacks mid-fight without changing the Doom tier. */
+  | { readonly encounter: 'sol_heredit'; readonly type: 'reset-doom' }
   /**
    * A practice restart, answered by `SolHereditEncounter.planPracticeRestart` rather than run in-fight:
    * a fresh run of the saved setup from `wave`, as the layout tool's Start sends it. The wave travels

@@ -3,27 +3,93 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { LiveColosseumModifiersCard } from '../../components/RuneLiteShell/LiveColosseumModifiersCard';
 import { ScenarioBuilderModal } from '../../components/ScenarioBuilder/ScenarioBuilderModal';
 import { ScenarioSidebarPanel } from '../../components/ScenarioBuilder/ScenarioSidebarPanel';
+import type { NpcActor } from '../../core/actors/NpcActor';
+import { getArenaAllowUnboundedFallback, getArenaConfig, setArenaConfig } from '../../core/constants';
+import { isSolHereditSnapshot } from '../../core/encounters/snapshot';
 import { SimulationEngine } from '../../core/SimulationEngine';
+import { beesDefinition } from '../../encounters/colosseum/modifiers/bees';
+import { solarflareDefinition } from '../../encounters/colosseum/modifiers/solarflare';
+import { colosseumWaveArenaPlaceholder } from '../../encounters/colosseum/waves/arena';
+import { CUSTOM_SCENARIO_SPAWN_TICK } from '../../encounters/colosseum/waves/ColosseumWaveRun';
 import { InfernoEncounter } from '../../encounters/inferno/InfernoEncounter';
 import { encounterCountsDownFightStart, encounterOffersCountdownMovement } from '../../encounters/modules';
 import { COLOSSEUM_START_WAVE_KEY } from '../../encounters/solHeredit/controls';
 import { SolHereditEncounter } from '../../encounters/solHeredit/SolHereditEncounter';
 import { manticoreDefinition, manticoreHeldOrbs } from '../../npcs/colosseum/manticore';
+import { MINOTAUR_NPC_ID, MINOTAUR_ROUTEFIND_NPC_ID } from '../../npcs/colosseum/minotaur';
+import { warbanderDefinition } from '../../npcs/colosseum/warband';
+import { CollisionFlag } from '../../rs/collision/CollisionFlag';
+import { COLOSSEUM_SPAWN_PRESETS } from '../colosseumPresets';
 import {
   COLOSSEUM_CUSTOM_SCENARIO_KEY,
+  COLOSSEUM_PILLARS,
   type CustomScenarioConfig,
   createDefaultScenario,
   hasScenarioLineOfSight,
   hasScenarioLineOfSightToNpc,
   INFERNO_CUSTOM_SCENARIO_KEY,
+  isScenarioFootprintValid,
+  isScenarioTileWalkable,
   parseCustomScenario,
+  scenarioNpcSize,
   serializeCustomScenario,
   snapshotScenarioFromSimulation,
 } from '../customScenario';
 
-afterEach(cleanup);
+const originalArena = getArenaConfig();
+const originalFallback = getArenaAllowUnboundedFallback();
+
+afterEach(() => {
+  cleanup();
+  setArenaConfig(originalArena, originalFallback);
+});
+
+function installColosseumPillarArena(): void {
+  const base = colosseumWaveArenaPlaceholder();
+  const walkable = base.walkableTiles ?? new Set<string>();
+  const flags = new Int32Array(64 * 64);
+  for (let x = 0; x < 64; x++) {
+    for (let y = 0; y < 64; y++) {
+      if (!walkable.has(`${x},${y}`)) flags[x * 64 + y] = CollisionFlag.FLOOR;
+    }
+  }
+  for (const pillar of COLOSSEUM_PILLARS) {
+    for (let dx = 0; dx < pillar.size; dx++) {
+      for (let dy = 0; dy < pillar.size; dy++) {
+        flags[(pillar.x + dx) * 64 + (pillar.y + dy)] = CollisionFlag.OBJECT | CollisionFlag.OBJECT_PROJECTILE_BLOCKER;
+      }
+    }
+  }
+  const getFlag = (x: number, y: number): number => {
+    if (x < 0 || y < 0 || x >= 64 || y >= 64) return -1;
+    return flags[x * 64 + y]!;
+  };
+  setArenaConfig(
+    {
+      ...base,
+      collisionMap: {
+        sizeX: 64,
+        sizeY: 64,
+        getFlag,
+        hasFlag(x: number, y: number, mask: number) {
+          const f = getFlag(x, y);
+          return f === -1 || (f & mask) !== 0;
+        },
+      } as never,
+    },
+    false,
+  );
+}
+
+function visualAnimationsOf(engine: SimulationEngine): { actorId: string; clipId: string | number }[] {
+  return engine
+    .getLastTickEvents()
+    .filter((e) => e.type === 'encounter_visual')
+    .flatMap((e) => (e as unknown as { animations?: { actorId: string; clipId: string | number }[] }).animations ?? []);
+}
 
 describe('Custom Scenario Builder (Colosseum & Inferno)', () => {
   it('computes OSRS pillar-blocked Line of Sight accurately in Colosseum and Inferno', () => {
@@ -47,14 +113,14 @@ describe('Custom Scenario Builder (Colosseum & Inferno)', () => {
     ).toBe(true);
   });
 
-  it('spawns exact Colosseum scenario NPCs at tick 0 with pre-charged 3-orb Manticore and custom player tile', () => {
+  it('spawns exact Colosseum scenario NPCs in authentic turn order with pre-charged 3-orb Manticore and custom player tile', () => {
     const scenario: CustomScenarioConfig = {
       version: 1,
       arena: 'colosseum',
       playerTile: [25, 25],
       placements: [
-        { id: 'm1', kind: 'manticore', x: 24, y: 29, manticoreMode: 'charged_ranged' },
         { id: 'j1', kind: 'javelinColossus', x: 24, y: 32 },
+        { id: 'm1', kind: 'manticore', x: 24, y: 29, manticoreMode: 'charged_ranged' },
         { id: 'f1', kind: 'fremennikBerserker', x: 28, y: 25 },
       ],
       redFlag: true,
@@ -70,12 +136,14 @@ describe('Custom Scenario Builder (Colosseum & Inferno)', () => {
     expect(enc.getDefaultPlayerStart(mechanics)).toEqual([25, 25]);
     const actors = enc.createNpcs();
     expect(actors).toHaveLength(3);
-    expect(actors[0]!.position).toEqual([24, 29]);
-    expect(actors[1]!.position).toEqual([24, 32]);
-    expect(actors[2]!.position).toEqual([28, 25]);
+    // Authentic COLOSSEUM_INITIAL_TURN_ORDER: Warband -> Manticore -> Javelin
+    expect(actors[0]!.position).toEqual([28, 25]);
+    expect(actors[1]!.position).toEqual([24, 29]);
+    expect(actors[2]!.position).toEqual([24, 32]);
+    expect(actors.every((a) => a.spawnTick === CUSTOM_SCENARIO_SPAWN_TICK)).toBe(true);
 
     // Pre-charged Manticore immediately holds all 3 orbs at tick 0 (visible during 3s countdown!)
-    const manticore = actors[0]!;
+    const manticore = actors[1]!;
     expect(manticoreDefinition.isActor(manticore)).toBe(true);
     if (manticoreDefinition.isActor(manticore)) {
       const orbs = manticoreHeldOrbs(manticore, 0);
@@ -539,5 +607,339 @@ describe('Custom Scenario Builder (Colosseum & Inferno)', () => {
 
     fireEvent.click(screen.getByTitle('Delete saved scenario'));
     expect(onDeleteSaved).toHaveBeenCalledWith('s1');
+  });
+
+  it('respects authentic Colosseum T0 spawn ticks, staggered warband/Manticore attacks, pair delay, and delayed spawns', () => {
+    // 1. Pre-charged dual Manticores + Javelin in LoS: NO move/attack on T0 (tick 1), walk-in on T0+1 (tick 2),
+    // earliest attacks at T0+3 (tick 4), and 2nd pre-charged Manticore staggered +5 ticks to T0+8 (tick 9)!
+    const scenario: CustomScenarioConfig = {
+      version: 1,
+      arena: 'colosseum',
+      playerTile: [23, 36],
+      placements: [
+        { id: 'm1', kind: 'manticore', x: 29, y: 37, manticoreMode: 'charged_ranged' },
+        { id: 'm2', kind: 'manticore', x: 29, y: 31, manticoreMode: 'charged_ranged' },
+        { id: 'j1', kind: 'javelinColossus', x: 35, y: 37 },
+        { id: 'delayed_s', kind: 'serpentShaman', x: 32, y: 48, spawnDelayTicks: 6 },
+      ],
+      countdownSeconds: 3,
+    };
+    const engine = new SimulationEngine({
+      encounter: new SolHereditEncounter(12345),
+      mechanics: {
+        infiniteHealth: true,
+        [COLOSSEUM_START_WAVE_KEY]: '10',
+        [COLOSSEUM_CUSTOM_SCENARIO_KEY]: serializeCustomScenario(scenario),
+      },
+    });
+    installColosseumPillarArena();
+
+    // Delayed placement (spawnDelayTicks: 6) is NOT present at tick 0; only the 3 initial mobs are.
+    expect(engine.getState().npcs).toHaveLength(3);
+
+    const log = new Map<number, string[]>();
+    let positionsAtT0: [number, number][] = [];
+    let positionsAtT1: [number, number][] = [];
+    for (let tick = 1; tick <= 12; tick++) {
+      engine.advanceTick([23, 36]);
+      const anims = visualAnimationsOf(engine).map((a) => `${a.actorId}:${a.clipId}`);
+      if (anims.length > 0) log.set(tick, anims);
+      if (tick === 1) positionsAtT0 = engine.getState().npcs.map((n) => [n.position[0], n.position[1]]);
+      if (tick === 2) positionsAtT1 = engine.getState().npcs.map((n) => [n.position[0], n.position[1]]);
+    }
+
+    // T0 (tick 1): zero movement, zero attacks.
+    expect(positionsAtT0).toEqual([
+      [29, 37],
+      [29, 31],
+      [35, 37],
+    ]);
+    expect(log.get(1)).toBeUndefined();
+    // T0+1 (tick 2): authentic 1-tile walk-in step, zero attacks.
+    expect(positionsAtT1).not.toEqual(positionsAtT0);
+    expect(log.get(2)).toBeUndefined();
+    expect(log.get(3)).toBeUndefined();
+    // T0+3 (tick 4): Javelin attacks AND only the FIRST pre-charged Manticore throws!
+    const t3 = log.get(4) ?? [];
+    expect(t3.some((entry) => entry.includes('javelinColossus') && entry.endsWith(':attack'))).toBe(true);
+    expect(t3.filter((entry) => entry.includes('manticore') && entry.endsWith(':throw'))).toHaveLength(1);
+    // T0+8 (tick 9): Second Manticore throws exactly MANTICORE_PAIR_DELAY_TICKS (5) after first!
+    const t8 = log.get(9) ?? [];
+    expect(t8.filter((entry) => entry.includes('manticore') && entry.endsWith(':throw'))).toHaveLength(1);
+    // Delayed shaman spawned at T0+6 (tick 7) so 4 total NPCs now live.
+    expect(engine.getState().npcs).toHaveLength(4);
+  });
+
+  it('validates and simulates all 14 Fortis Colosseum hard-spawn presets with authentic tick timing', () => {
+    expect(COLOSSEUM_SPAWN_PRESETS.length).toBeGreaterThanOrEqual(14);
+    const seenIds = new Set<string>();
+
+    for (const preset of COLOSSEUM_SPAWN_PRESETS) {
+      expect(seenIds.has(preset.id)).toBe(false);
+      seenIds.add(preset.id);
+
+      const s = preset.scenario;
+      expect(s.arena).toBe('colosseum');
+      expect(isScenarioTileWalkable('colosseum', s.playerTile[0], s.playerTile[1])).toBe(true);
+      for (const p of s.placements) {
+        expect(isScenarioFootprintValid('colosseum', p.x, p.y, scenarioNpcSize(p.kind))).toBe(true);
+      }
+
+      // Round-trip serialization preserves waveNumber, reinforcements, manticoreFirstStyle, and spawnDelayTicks
+      const roundTripped = parseCustomScenario(serializeCustomScenario(s), 'colosseum');
+      expect(roundTripped).not.toBeNull();
+      expect(roundTripped?.placements).toHaveLength(s.placements.length);
+      expect(roundTripped?.reinforcements).toEqual(s.reinforcements);
+    }
+
+    // Verify iconic Double South (W10 Javelin + Manticore) running NW on tick 1 matches real Colosseum tick-for-tick:
+    // Jav attacks T0+6 (tick 7), Warband staggered T0+9/+10/+11 (ticks 10/11/12), Far Mant charges T0+13 (tick 14)
+    // and throws T0+19 (tick 20), and Minotaur + Shaman reinforcements arrive at T0+66 (tick 67).
+    const dsJavMant = COLOSSEUM_SPAWN_PRESETS.find((p) => p.id === 'ds_w10_jav_mant')!;
+    const dsEngine = new SimulationEngine({
+      encounter: new SolHereditEncounter(12345),
+      mechanics: {
+        infiniteHealth: true,
+        [COLOSSEUM_START_WAVE_KEY]: String(dsJavMant.scenario.waveNumber ?? 10),
+        [COLOSSEUM_CUSTOM_SCENARIO_KEY]: serializeCustomScenario(dsJavMant.scenario),
+      },
+    });
+    installColosseumPillarArena();
+    expect(dsEngine.getState().npcs).toHaveLength(7);
+
+    const dsTicks = new Map<number, string[]>();
+    let reinforcedAtTick: number | null = null;
+    for (let tick = 1; tick <= 68; tick++) {
+      dsEngine.advanceTick([23, 43]);
+      const anims = visualAnimationsOf(dsEngine).map((a) => `${a.actorId}:${a.clipId}`);
+      if (anims.length > 0 && tick <= 22) dsTicks.set(tick, anims);
+      if (reinforcedAtTick === null && dsEngine.getState().npcs.length > 7) reinforcedAtTick = tick;
+    }
+    // No non-warband barrage at tick 4 (T0+3) because player reached NW pillar on T0+2!
+    expect(dsTicks.get(4)).toBeUndefined();
+    // Close South Javelin first hits at T0+6 (tick 7)
+    expect((dsTicks.get(7) ?? []).some((a) => a.includes('javelinColossus') && a.endsWith(':attack'))).toBe(true);
+    // Warband staggered T0+9 Berserker (tick 10), T0+10 Seer (tick 11), T0+11 Archer (tick 12)
+    expect((dsTicks.get(10) ?? []).some((a) => a.includes('berserker') && a.endsWith(':attack'))).toBe(true);
+    expect((dsTicks.get(11) ?? []).some((a) => a.includes('seer') && a.endsWith(':attack'))).toBe(true);
+    expect((dsTicks.get(12) ?? []).some((a) => a.includes('archer') && a.endsWith(':attack'))).toBe(true);
+    // Far South Manticore charges T0+13 (tick 14) and throws T0+19 (tick 20)
+    expect((dsTicks.get(14) ?? []).some((a) => a.includes('manticore') && a.endsWith(':charge'))).toBe(true);
+    expect((dsTicks.get(20) ?? []).some((a) => a.includes('manticore') && a.endsWith(':throw'))).toBe(true);
+    // Authentic T0+66 reinforcements (tick 67)
+    expect(reinforcedAtTick).toBe(67);
+    expect(dsEngine.getState().npcs).toHaveLength(9);
+
+    // Verify Red Flag Minotaur reinforcement preset spawns Red Flag routefinding Minotaur (12813) at T0+6 (tick 7)
+    const rfPreset = COLOSSEUM_SPAWN_PRESETS.find((p) => p.id === 'rf_w10_mino_south')!;
+    const rfEngine = new SimulationEngine({
+      encounter: new SolHereditEncounter(12345),
+      mechanics: {
+        infiniteHealth: true,
+        [COLOSSEUM_START_WAVE_KEY]: '10',
+        [COLOSSEUM_CUSTOM_SCENARIO_KEY]: serializeCustomScenario(rfPreset.scenario),
+      },
+    });
+    installColosseumPillarArena();
+    expect(rfEngine.getState().npcs).toHaveLength(2);
+    for (let tick = 1; tick <= 8; tick++) rfEngine.advanceTick([23, 43]);
+    expect(rfEngine.getState().npcs).toHaveLength(4);
+    const mino = rfEngine.getState().npcs.find((n) => n.id.includes('minotaur'));
+    expect(mino?.npcTypeId).toBe(MINOTAUR_ROUTEFIND_NPC_ID);
+  });
+
+  it('browses, filters, loads, and plays Colosseum hard-spawn presets in ScenarioSidebarPanel and ScenarioBuilderModal', () => {
+    const onChange = vi.fn();
+    const onOpenModal = vi.fn();
+    const onPlay = vi.fn();
+
+    render(
+      <ScenarioSidebarPanel
+        scenario={createDefaultScenario('colosseum')}
+        activeCustomScenario={false}
+        savedScenarios={[]}
+        canLoadCurrentFight={false}
+        onChangeScenario={onChange}
+        onOpenModal={onOpenModal}
+        onPlayScenario={onPlay}
+        onExitCustomScenario={vi.fn()}
+        onLoadCurrentFight={vi.fn()}
+        onDeleteSaved={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByText(/Colosseum Hard Spawns/)).toBeTruthy();
+    // Filter to Red Flag category -> shows Red Flag Minotaur + South Stack preset
+    fireEvent.click(screen.getByRole('button', { name: 'Red Flag' }));
+    expect(screen.getByText('Red Flag Mino + S Stack')).toBeTruthy();
+    fireEvent.click(screen.getByTitle('Play Red Flag Minotaur + South Stack'));
+    expect(onPlay).toHaveBeenCalledWith(expect.objectContaining({ redFlag: true }));
+
+    cleanup();
+
+    // Modal: switch to Hard Presets tab, load a preset, switch back to Inspector, adjust spawn delay & T+66 select
+    const latest: { value: CustomScenarioConfig } = { value: createDefaultScenario('colosseum') };
+    function ModalPresetHarness() {
+      const [s, setS] = useState(latest.value);
+      return (
+        <ScenarioBuilderModal
+          open
+          scenario={s}
+          onChange={(next) => {
+            latest.value = next;
+            setS(next);
+          }}
+          onClose={vi.fn()}
+          onPlay={onPlay}
+          onSaveScenario={vi.fn()}
+          canLoadCurrentFight={false}
+          onLoadCurrentFight={vi.fn()}
+          onNotify={vi.fn()}
+        />
+      );
+    }
+
+    render(<ModalPresetHarness />);
+    fireEvent.click(screen.getByRole('tab', { name: /Hard Presets/ }));
+    fireEvent.click(screen.getByText('DS: Jav + Mant (W10)'));
+    expect(latest.value.placements).toHaveLength(7);
+    expect(latest.value.reinforcements).toEqual(['minotaur', 'serpentShaman']);
+
+    // Switch back to Inspector, select Javelin, set custom spawn delay +6 ticks, change T+66 reinforcements to Off
+    fireEvent.click(screen.getByRole('tab', { name: 'Inspector' }));
+    fireEvent.click(screen.getAllByTitle('Select Javelin Colossus')[0]!);
+    fireEvent.click(screen.getByTitle('Spawn at T0+6 ticks'));
+    expect(latest.value.placements.some((p) => p.spawnDelayTicks === 6)).toBe(true);
+
+    const reinfSelect = screen.getByLabelText('Colosseum T+66 reinforcements');
+    fireEvent.change(reinfSelect, { target: { value: 'none' } });
+    expect(latest.value.reinforcements).toBeUndefined();
+  });
+
+  it('applies live Colosseum modifier edits mid-fight without restarting (Waves/Custom Scenario AND Sol Heredit)', () => {
+    // 1. Custom Colosseum wave with a Minotaur + Manticore: live edit Frailty, Solarflare, Bees!, Red Flag, Relentless, Doom
+    const scenario: CustomScenarioConfig = {
+      version: 1,
+      arena: 'colosseum',
+      playerTile: [23, 43],
+      placements: [
+        { id: 'mn1', kind: 'minotaur', x: 30, y: 36 },
+        { id: 'm1', kind: 'manticore', x: 27, y: 43, manticoreMode: 'uncharged' },
+      ],
+      modifiers: { blasphemy: 2 },
+      countdownSeconds: 3,
+    };
+    const serialized = serializeCustomScenario(scenario);
+    expect(parseCustomScenario(serialized, 'colosseum')?.modifiers).toEqual({ blasphemy: 2 });
+
+    const waveEngine = new SimulationEngine({
+      encounter: new SolHereditEncounter(777),
+      mechanics: {
+        infiniteHealth: true,
+        [COLOSSEUM_START_WAVE_KEY]: '10',
+        [COLOSSEUM_CUSTOM_SCENARIO_KEY]: serialized,
+      },
+    });
+    installColosseumPillarArena();
+
+    // Starts with blasphemy: 2 from custom scenario config and normal Minotaur 12812
+    const initSnap = waveEngine.getEncounterSnapshot();
+    expect(isSolHereditSnapshot(initSnap) && initSnap.state.modifiers).toEqual({ blasphemy: 2 });
+    expect(waveEngine.getState().maxHP).toBe(99);
+    expect(waveEngine.getState().npcs.find((n) => n.id.includes('minotaur'))?.npcTypeId).toBe(MINOTAUR_NPC_ID);
+
+    // Queue live modifier edit mid-fight (Frailty III, Solarflare III, Bees! II, Red Flag, Relentless III, Doom III)
+    expect(
+      waveEngine.queueEncounterCommand({
+        encounter: 'sol_heredit',
+        type: 'set-live-modifiers',
+        modifiers: { frailty: 3, solarflare: 3, bees: 2, redFlag: 1, relentless: 3, doom: 3 },
+      }),
+    ).toBe(true);
+    waveEngine.advanceTick([23, 43]);
+
+    const afterWaveEdit = waveEngine.getState();
+    expect(afterWaveEdit.maxHP).toBe(60); // Frailty III: 99 - floor(99 * 0.4) = 60
+    const worldNpcs = (Reflect.get(waveEngine, 'worldState') as { getNpcs(): readonly NpcActor[] }).getNpcs();
+    expect(worldNpcs.filter(solarflareDefinition.isActor)).toHaveLength(4);
+    expect(worldNpcs.filter(beesDefinition.isActor)).toHaveLength(2);
+    expect(afterWaveEdit.npcs.find((n) => n.id.includes('minotaur'))?.npcTypeId).toBe(MINOTAUR_ROUTEFIND_NPC_ID);
+    const mant = worldNpcs.find(manticoreDefinition.isActor);
+    expect(mant?.state.relentless).toBe(3);
+
+    // Raise Bees to III (2 -> 3 swarms), then turn everything OFF live -> despawns orbs/bees, restores maxHp & Minotaur 12812
+    waveEngine.executeEncounterCommand({
+      encounter: 'sol_heredit',
+      type: 'set-live-modifiers',
+      modifiers: { bees: 3 },
+    });
+    expect(
+      (Reflect.get(waveEngine, 'worldState') as { getNpcs(): readonly NpcActor[] })
+        .getNpcs()
+        .filter(beesDefinition.isActor),
+    ).toHaveLength(3);
+
+    waveEngine.executeEncounterCommand({
+      encounter: 'sol_heredit',
+      type: 'set-live-modifiers',
+      modifiers: {},
+    });
+    expect(waveEngine.getState().maxHP).toBe(99);
+    expect(waveEngine.getState().npcs.find((n) => n.id.includes('minotaur'))?.npcTypeId).toBe(MINOTAUR_NPC_ID);
+    const clearedNpcs = (Reflect.get(waveEngine, 'worldState') as { getNpcs(): readonly NpcActor[] }).getNpcs();
+    expect(clearedNpcs.filter(solarflareDefinition.isActor)).toHaveLength(0);
+    expect(clearedNpcs.filter(beesDefinition.isActor)).toHaveLength(0);
+
+    // 2. Direct Sol Heredit (Wave 12): live edit Frailty II, Solarflare II, Bees! II, Quartet, Relentless II -> Clear All
+    const solEngine = new SimulationEngine({
+      encounter: new SolHereditEncounter(888, {}),
+      mechanics: { infiniteHealth: true, [COLOSSEUM_START_WAVE_KEY]: '12' },
+    });
+    solEngine.advanceTick(solEngine.getState().playerPosition);
+    expect(solEngine.getState().maxHP).toBe(99);
+
+    solEngine.executeEncounterCommand({
+      encounter: 'sol_heredit',
+      type: 'set-live-modifiers',
+      modifiers: { frailty: 2, solarflare: 2, bees: 2, quartet: 1, relentless: 2 },
+    });
+    expect(solEngine.getState().maxHP).toBe(80);
+    const solNpcs = (Reflect.get(solEngine, 'worldState') as { getNpcs(): readonly NpcActor[] }).getNpcs();
+    expect(solNpcs.filter(solarflareDefinition.isActor)).toHaveLength(4);
+    expect(solNpcs.filter(beesDefinition.isActor)).toHaveLength(2);
+    expect(solNpcs.filter(warbanderDefinition.isActor)).toHaveLength(1);
+
+    solEngine.executeEncounterCommand({
+      encounter: 'sol_heredit',
+      type: 'set-live-modifiers',
+      modifiers: {},
+    });
+    expect(solEngine.getState().maxHP).toBe(99);
+    const solCleared = (Reflect.get(solEngine, 'worldState') as { getNpcs(): readonly NpcActor[] }).getNpcs();
+    expect(solCleared.filter(solarflareDefinition.isActor)).toHaveLength(0);
+    expect(solCleared.filter(beesDefinition.isActor)).toHaveLength(0);
+    expect(solCleared.filter(warbanderDefinition.isActor)).toHaveLength(0);
+
+    // 3. LiveColosseumModifiersCard UI interactions (tier toggle, Doom reset, Clear)
+    const onChange = vi.fn();
+    const onResetDoom = vi.fn();
+    render(
+      <LiveColosseumModifiersCard
+        mode="live"
+        modifiers={{ doom: 2, frailty: 1 }}
+        doomStacks={4}
+        onChange={onChange}
+        onResetDoom={onResetDoom}
+      />,
+    );
+    expect(screen.getByText('4 / 10')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Reset' }));
+    expect(onResetDoom).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Solarflare III' }));
+    expect(onChange).toHaveBeenCalledWith({ doom: 2, frailty: 1, solarflare: 3 });
+
+    fireEvent.click(screen.getByTitle('Turn off all modifiers'));
+    expect(onChange).toHaveBeenCalledWith({});
   });
 });

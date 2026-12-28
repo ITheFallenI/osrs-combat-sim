@@ -1,7 +1,7 @@
 import type React from 'react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { EncounterCommand } from '../../core/encounters/commands';
-import type { EncounterDescriptor } from '../../core/encounters/encounterFactory';
+import type { EncounterDescriptor, EncounterModifierSelection } from '../../core/encounters/encounterFactory';
 import type { ApplyBossHpPreset, DebugActionInfo, MechanicsToggleInfo } from '../../core/encounters/types';
 import type { SimulationEngine } from '../../core/SimulationEngine';
 import { encounterRegistry } from '../../encounters/registry';
@@ -28,6 +28,7 @@ import { encounterRailDescriptors } from '../EncounterPicker';
 import { KeybindingsContent } from '../GamePanel/KeybindingsContent';
 import { usePracticeControls } from '../hudModel';
 import { PracticePane, type PracticeTab } from '../launcher/PracticePane';
+import { LiveColosseumModifiersCard } from './LiveColosseumModifiersCard';
 
 const GAME_SIZE_PRESETS = [
   { label: 'Fixed (765×503)', width: 765, height: 503 },
@@ -65,17 +66,12 @@ export const EncountersSidebarPanel: React.FC<EncountersSidebarPanelProps> = ({
 }) => {
   const [query, setQuery] = useState('');
 
-  const descriptors = useMemo<readonly EncounterDescriptor[]>(
-    () => encounterRailDescriptors(encounterRegistry),
-    [],
-  );
+  const descriptors = useMemo<readonly EncounterDescriptor[]>(() => encounterRailDescriptors(encounterRegistry), []);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     if (!q) return descriptors;
-    return descriptors.filter(
-      (d) => d.displayName.toLowerCase().includes(q) || d.kind.toLowerCase().includes(q),
-    );
+    return descriptors.filter((d) => d.displayName.toLowerCase().includes(q) || d.kind.toLowerCase().includes(q));
   }, [descriptors, query]);
 
   return (
@@ -122,10 +118,7 @@ export const EncountersSidebarPanel: React.FC<EncountersSidebarPanelProps> = ({
               activeEncounterKind === desc.kind ||
               Boolean(desc.variants?.some((v) => v.encounterKind === activeEncounterKind));
             return (
-              <div
-                key={desc.kind}
-                className={`rl-encounter-row${isActive ? ' rl-encounter-row--active' : ''}`}
-              >
+              <div key={desc.kind} className={`rl-encounter-row${isActive ? ' rl-encounter-row--active' : ''}`}>
                 <div className="rl-encounter-row__meta">
                   <span className="rl-encounter-row__name" title={desc.displayName}>
                     {desc.displayName}
@@ -184,6 +177,12 @@ export interface PracticeSidebarPanelProps {
   readonly onOpenModifiers?: () => void;
   readonly onOpenLessons?: () => void;
   readonly onExplore: () => void;
+  readonly liveColosseumModifiers?: {
+    readonly modifiers: EncounterModifierSelection;
+    readonly doomStacks: number;
+    readonly onChange: (next: EncounterModifierSelection) => void;
+    readonly onResetDoom: () => void;
+  };
 }
 
 export const PracticeSidebarPanel: React.FC<PracticeSidebarPanelProps> = ({
@@ -204,6 +203,7 @@ export const PracticeSidebarPanel: React.FC<PracticeSidebarPanelProps> = ({
   onOpenModifiers,
   onOpenLessons,
   onExplore,
+  liveColosseumModifiers,
 }) => {
   const [practiceTab, setPracticeTab] = useState<PracticeTab>('setup');
   const practice = usePracticeControls({ engine, mechanicsToggles, simulationState });
@@ -246,8 +246,28 @@ export const PracticeSidebarPanel: React.FC<PracticeSidebarPanelProps> = ({
             onRestart={onRestart}
             restartShortcutTargetsSession={restartShortcutTargetsSession}
           />
+          {!replaying && liveColosseumModifiers && (
+            <div style={{ padding: '6px', borderTop: '1px solid #171717', background: '#1e1e1e' }}>
+              <LiveColosseumModifiersCard
+                mode="live"
+                modifiers={liveColosseumModifiers.modifiers}
+                doomStacks={liveColosseumModifiers.doomStacks}
+                onChange={liveColosseumModifiers.onChange}
+                onResetDoom={liveColosseumModifiers.onResetDoom}
+              />
+            </div>
+          )}
           {!replaying && (debugActions.length > 0 || onOpenModifiers || onOpenLessons) && (
-            <div style={{ padding: '6px', borderTop: '1px solid #171717', background: '#1e1e1e', display: 'flex', flexDirection: 'column', gap: 4 }}>
+            <div
+              style={{
+                padding: '6px',
+                borderTop: '1px solid #171717',
+                background: '#1e1e1e',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: 4,
+              }}
+            >
               {debugActions.length > 0 && (
                 <>
                   <div className="rl-card__title">Encounter Actions</div>
@@ -355,9 +375,7 @@ export const LoadoutSidebarPanel: React.FC<LoadoutSidebarPanelProps> = ({
               </button>
             )}
           </div>
-          {replaying && (
-            <p className="rl-card__muted">Exit replay mode to edit loadout or modifiers.</p>
-          )}
+          {replaying && <p className="rl-card__muted">Exit replay mode to edit loadout or modifiers.</p>}
         </div>
 
         <div className="rl-card">
@@ -419,7 +437,11 @@ export const ReplaysSidebarPanel: React.FC<ReplaysSidebarPanelProps> = ({
               Start any boss fight to automatically record ticks, clicks, prayers, and movement.
             </p>
           )}
-          {notice && <p className="rl-card__muted" style={{ color: '#e6b84c' }}>{notice}</p>}
+          {notice && (
+            <p className="rl-card__muted" style={{ color: '#e6b84c' }}>
+              {notice}
+            </p>
+          )}
         </div>
 
         {replayPractice.startTick !== null && (
@@ -1028,8 +1050,8 @@ export const InfoSidebarPanel: React.FC<InfoSidebarPanelProps> = ({
         <div className="rl-card">
           <div className="rl-card__title">Attribution</div>
           <p className="rl-card__muted">
-            Based on Scim.GG (MIT), with RuneLite UI styling &amp; icons (BSD-2-Clause) and OSRS Wiki data
-            (CC BY-NC-SA 3.0). Unofficial fan project, not affiliated with Jagex Ltd.
+            Based on Scim.GG (MIT), with RuneLite UI styling &amp; icons (BSD-2-Clause) and OSRS Wiki data (CC BY-NC-SA
+            3.0). Unofficial fan project, not affiliated with Jagex Ltd.
           </p>
         </div>
       </div>

@@ -9,7 +9,7 @@ import { JAVELIN_ARTILLERY_SOURCE } from '../../../npcs/colosseum/javelinColossu
 import { findWeaponCategoryKey, resolveActiveSpell } from '../../../types/attackStyles';
 import type { MechanicsConfig } from '../../../types/simulation';
 import { BEES_DAMAGE_SOURCE } from './bees';
-import { type ColosseumModifierId, colosseumModifierTierCount } from './definitions';
+import { type ColosseumModifierId, colosseumModifierTierCount, validateColosseumModifierSet } from './definitions';
 import { SOLARFLARE_DAMAGE_SOURCE } from './solarflare';
 import { VOLATILITY_DAMAGE_SOURCE } from './volatility';
 
@@ -114,6 +114,20 @@ export class ColosseumModifierState {
       throw new RangeError(`Cannot take ${id} ${tier} while owning tier ${owned}`);
     }
     this.current = Object.freeze({ ...this.current, [id]: tier as EncounterModifierTier });
+  }
+
+  /** Live practice edit: replaces the active modifier tiers mid-fight without restarting. */
+  replaceSelection(selection: EncounterModifierSelection, options: { readonly resetDoom?: boolean } = {}): void {
+    const validated = validateColosseumModifierSet(selection);
+    this.current = Object.freeze({ ...validated });
+    if (!validated.doom || options.resetDoom) {
+      this.doomStacks = 0;
+    }
+  }
+
+  /** Live practice edit: clears accumulated Doom stacks while keeping the active Doom tier. */
+  resetDoom(): void {
+    this.doomStacks = 0;
   }
 
   /**

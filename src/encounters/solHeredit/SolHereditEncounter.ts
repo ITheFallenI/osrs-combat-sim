@@ -496,6 +496,20 @@ export class SolHereditEncounter implements Encounter {
       // The game's confirm sound (synth 8010) plays on Tk for every accepted choice, never a rejected one.
       return accepted ? { gameEvents: [{ type: COLOSSEUM_MODIFIER_CONFIRMED_EVENT, wave: command.wave }] } : {};
     }
+    if (command.type === 'set-live-modifiers') {
+      if (this.director) {
+        this.modifierState.replaceSelection(command.modifiers, { resetDoom: command.resetDoom });
+        ctx.refreshEngineRules?.();
+        this.director.applyLiveModifiers(this.modifierState.selection, ctx);
+      } else {
+        this.run?.applyLiveModifiers(command.modifiers, ctx, { resetDoom: command.resetDoom });
+      }
+      return {};
+    }
+    if (command.type === 'reset-doom') {
+      this.modifierState.resetDoom();
+      return {};
+    }
     if (!isSolStageCommand(command) || !this.director) return {};
     return this.director.executeCommand(command, ctx, mechanics);
   }

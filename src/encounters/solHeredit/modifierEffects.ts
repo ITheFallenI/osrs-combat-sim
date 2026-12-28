@@ -1,6 +1,11 @@
 import type { NpcActor } from '../../core/actors/NpcActor';
 import type { EncounterModifierSelection } from '../../core/encounters/encounterFactory';
-import type { EncounterContext, EncounterNpcDefeat, EnvironmentalDamage } from '../../core/encounters/types';
+import type {
+  EncounterCommandContext,
+  EncounterContext,
+  EncounterNpcDefeat,
+  EnvironmentalDamage,
+} from '../../core/encounters/types';
 import { emitEncounterVisual } from '../../core/events/encounterVisual';
 import { isArenaFootprintWalkable } from '../../core/npcMovementCollision';
 import { COLOSSEUM_SPOTANIMS } from '../../npcs/colosseum/constants';
@@ -16,6 +21,7 @@ import {
   BEE_JAR_LEAD_TICKS,
   beeJarVisual,
   beesDefinition,
+  COLOSSEUM_BEE_SPAWN_TILES,
   createBeeSwarms,
   drawBeeSpawnTiles,
 } from '../colosseum/modifiers/bees';
@@ -78,9 +84,11 @@ export class SolModifierEffects {
   private totemDue: 'half-hp' | number | null = 'half-hp';
   /** Totems spawned this run, so a new totem never reuses a corpse's id. */
   private totemCount = 0;
+  private liveOrbGeneration = 0;
+  private liveBeeGeneration = 0;
 
   constructor(
-    private readonly selection: EncounterModifierSelection,
+    private selection: EncounterModifierSelection,
     private readonly controlTick: number,
     /** The run's modifier pools, and Sol's sand, which a Volatility III pool leaves alone. */
     private readonly poolTarget: {
@@ -88,6 +96,101 @@ export class SolModifierEffects {
       readonly isCoveredElsewhere: NonNullable<MoltenPoolPlacement['isCoveredElsewhere']>;
     },
   ) {}
+
+  /** Live practice edit: updates Sol-stage modifier selection and synchronizes active modifier actors. */
+  syncLiveModifiers(
+    selection: EncounterModifierSelection,
+    ctx: Pick<EncounterCommandContext, 'tick' | 'world' | 'spawnNpc' | 'despawnNpc'>,
+    bossAlive: boolean,
+    random: () => number,
+  ): void {
+    this.selection = selection;
+
+    // 1. Solarflare orbs
+    const targetSolarflare = selection.solarflare;
+    const existingOrbs = this.orbs(ctx.world);
+    const orbsMatch =
+      targetSolarflare !== undefined &&
+      existingOrbs.length === SOL_SOLARFLARE_ROUTES.length &&
+      existingOrbs.every((orb) => orb.state.tier === targetSolarflare);
+    if (!orbsMatch) {
+      for (const orb of existingOrbs) ctx.despawnNpc(orb.id);
+      this.solarflareDamage.reset();
+      this.spawned = Boolean(targetSolarflare);
+      if (targetSolarflare && bossAlive) {
+        const gen = this.liveOrbGeneration++;
+        for (const [index, corners] of SOL_SOLARFLARE_ROUTES.entries()) {
+          ctx.spawnNpc(
+            createSolarflare({
+              id: `${SOL_SOLARFLARE_ACTOR_PREFIX}_live${gen}_${index}`,
+              corners,
+              tier: targetSolarflare,
+              spawnTick: ctx.tick,
+              firstStepTick: ctx.tick + 1,
+            }),
+          );
+        }
+      }
+    }
+
+    // 2. Bees!
+    const targetBees = selection.bees ?? 0;
+    this.beeTiles = null;
+    this.beesSpawned = targetBees > 0;
+    const existingBees = this.bees(ctx.world);
+    if (existingBees.length > targetBees) {
+      for (const bee of existingBees.slice(targetBees)) ctx.despawnNpc(bee.id);
+    } else if (bossAlive && existingBees.length < targetBees) {
+      const needed = targetBees - existingBees.length;
+      const usedKeys = new Set(existingBees.map((b) => `${b.position[0]},${b.position[1]}`));
+      const pool = COLOSSEUM_BEE_SPAWN_TILES.filter(([x, y]) => !usedKeys.has(`${x},${y}`)).map(
+        (tile): Coordinate => [...tile],
+      );
+      const tiles: Coordinate[] = [];
+      for (let i = 0; i < needed; i++) {
+        const source = pool.length > 0 ? pool : COLOSSEUM_BEE_SPAWN_TILES.map((t): Coordinate => [...t]);
+        tiles.push(source.splice(Math.floor(random() * source.length), 1)[0]!);
+      }
+      const gen = this.liveBeeGeneration++;
+      for (const bee of createBeeSwarms({ tiles, tick: ctx.tick, idPrefix: `${SOL_BEES_ACTOR_PREFIX}_live${gen}` })) {
+        ctx.spawnNpc(bee);
+      }
+    }
+
+    // 3. Totemic
+    if (!selection.totemic) {
+      for (const totem of this.totems(ctx.world)) ctx.despawnNpc(totem.id);
+      this.totemDue = 'half-hp';
+    } else if (this.totemDue === null && this.totems(ctx.world).length === 0) {
+      this.totemDue = 'half-hp';
+    }
+
+    // 4. Quartet warbander
+    const livingWarbanders = this.warbanders(ctx.world);
+    if (!selection.quartet) {
+      for (const wb of livingWarbanders) ctx.despawnNpc(wb.id);
+      this.quartetSpawned = false;
+    } else if (bossAlive && livingWarbanders.length === 0 && !ctx.world.getNpc(SOL_QUARTET_ACTOR_ID)) {
+      this.quartetSpawned = true;
+      const role = WARBANDER_ROLES[Math.floor(random() * WARBANDER_ROLES.length)]!;
+      const tile = SOL_QUARTET_SPAWN_TILES[Math.floor(random() * SOL_QUARTET_SPAWN_TILES.length)]!;
+      ctx.spawnNpc(
+        createWarbander({
+          id: SOL_QUARTET_ACTOR_ID,
+          role,
+          position: tile,
+          spawnTick: ctx.tick,
+          slotOffset: WARBAND_SLOT_OFFSETS.quartet,
+          fallbackOffsets: [],
+          relentless: selection.relentless ?? 0,
+        }),
+      );
+    } else {
+      for (const wb of livingWarbanders) {
+        (wb.state as { relentless: number }).relentless = selection.relentless ?? 0;
+      }
+    }
+  }
 
   orbs(world: EncounterContext['world']) {
     return world.getNpcs().filter(solarflareDefinition.isActor);

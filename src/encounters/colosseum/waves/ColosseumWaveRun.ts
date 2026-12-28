@@ -2,6 +2,7 @@ import type { NpcActor } from '../../../core/actors/NpcActor';
 import { isWalkableTile, SIMULATION_START_TICK } from '../../../core/constants';
 import type { EncounterModifierSelection, EncounterModifierTier } from '../../../core/encounters/encounterFactory';
 import type {
+  EncounterCommandContext,
   EncounterContext,
   EncounterTickResult,
   EnvironmentalDamage,
@@ -14,8 +15,9 @@ import type { NpcDefinitionCollection } from '../../../core/npcs';
 import type { ColosseumRelentlessRank } from '../../../npcs/colosseum/constants';
 import { javelinColossusDefinition, landJavelinArtillery } from '../../../npcs/colosseum/javelinColossus';
 import { createManticore, manticoreDefinition, releaseManticoreKillTurn } from '../../../npcs/colosseum/manticore';
-import { createWarbander } from '../../../npcs/colosseum/warband';
-import type { CustomScenarioConfig } from '../../../scenario/customScenario';
+import { MINOTAUR_NPC_ID, MINOTAUR_ROUTEFIND_NPC_ID, minotaurDefinition } from '../../../npcs/colosseum/minotaur';
+import { createWarbander, WARBAND_SLOT_OFFSETS } from '../../../npcs/colosseum/warband';
+import type { CustomScenarioConfig, ScenarioNpcKind, ScenarioPlacement } from '../../../scenario/customScenario';
 import type { Coordinate } from '../../../types/simulation';
 import { colosseumStartOwnsConfiguredSet } from '../modifiers/defaults';
 import { COLOSSEUM_MODIFIER_IDS, type ColosseumModifierId } from '../modifiers/definitions';
@@ -29,6 +31,7 @@ import type { ColosseumModifierState } from '../modifiers/rules';
 import { volatilityGibForNpcType } from '../modifiers/volatility';
 import { explodeVolatilityDeath, VOLATILITY_GIB_ACTOR_PREFIX } from './gibs';
 import {
+  COLOSSEUM_REINFORCEMENT_TILES,
   COLOSSEUM_SPAWN_POINTS,
   colosseumReinforcementGate,
   colosseumStreams,
@@ -90,6 +93,35 @@ interface Fighter {
   readonly removalDelayTicks: number;
 }
 
+interface DelayedCustomSpawn {
+  readonly spawnAtTick: number;
+  readonly placement: ScenarioPlacement;
+}
+
+/**
+ * Custom scenarios open with their initial actors visible during the tick-0 countdown, but anchor T0
+ * on tick 1 so tick 1 matches a real Colosseum wave start: the player takes their T0 movement step
+ * before non-warband NPCs take their add+1 walk-in step (tick 2), warband first moves at add+2
+ * (tick 3), and the earliest non-Manticore attacks / Manticore spots happen at add+3 (tick 4).
+ */
+export const CUSTOM_SCENARIO_SPAWN_TICK = SIMULATION_START_TICK + 1;
+
+const CUSTOM_SCENARIO_TURN_RANK: Readonly<Partial<Record<ScenarioNpcKind, number>>> = {
+  fremennikBerserker: 0,
+  fremennikArcher: 1,
+  fremennikSeer: 2,
+  manticore: 3,
+  serpentShaman: 4,
+  javelinColossus: 5,
+  shockwaveColossus: 6,
+  jaguarWarrior: 7,
+  minotaur: 8,
+};
+
+function customTurnRank(kind: ScenarioNpcKind): number {
+  return CUSTOM_SCENARIO_TURN_RANK[kind] ?? 99;
+}
+
 export interface ColosseumWaveRunInput {
   readonly encounterSeed: number;
   /** 1-11, or 12 for a Retry of wave 12, which opens on the choice going into Sol. */
@@ -136,8 +168,12 @@ export class ColosseumWaveRun {
   private offer: ColosseumModifierOfferState | null = null;
   /** The practice layout of the start wave's initial NPCs (`configureSetup`); null for random. */
   private spawnLayout: ColosseumSpawnLayout | null = null;
-  /** Optional free-placed custom scenario (`ScenarioBuilder`); skips intermission & spawns at tick 0. */
+  /** Optional free-placed custom scenario (`ScenarioBuilder`); skips intermission & spawns with authentic T0 timing. */
   private customScenario: CustomScenarioConfig | null = null;
+  /** True once a custom scenario has launched its wave-stage modifier effects (Solarflare/Bees) on T0. */
+  private customWaveEffectsStarted = false;
+  /** Placements with `spawnDelayTicks > 0`, admitted in `processPostTick` on their target tick. */
+  private delayedCustomSpawns: DelayedCustomSpawn[] = [];
   /** The setup's start tile (`configureSetup`): published only, the engine places the player. */
   private startPlayerTile: Coordinate = [...COLOSSEUM_WAVE_START_TILE];
   /** What the wave being fought spawned on, for `ColosseumRunSetupState`; null outside a wave 1-11. */
@@ -257,100 +293,202 @@ export class ColosseumWaveRun {
     if (customScenario) {
       // Custom scenario skips the modifier-choice modal and starts in the wave immediately.
       this.offer = null;
-      this.waveStartTick = SIMULATION_START_TICK;
+      this.waveStartTick = CUSTOM_SCENARIO_SPAWN_TICK;
       this.stage = 'wave';
     }
   }
 
   /**
-   * Build and register all actors of a free-placed custom scenario right at tick 0 so they
-   * appear in the arena during the fight-start countdown.
+   * Build and register the initial actors of a custom scenario at tick 0 (so they are visible during
+   * the fight-start countdown), while anchoring their `spawnTick` to `CUSTOM_SCENARIO_SPAWN_TICK`
+   * (T0 = tick 1) and sorting them in authentic `COLOSSEUM_INITIAL_TURN_ORDER` (Warband -> Manticore
+   * -> Shaman -> Javelin -> Shockwave -> Jaguar -> Minotaur). Any delayed placements (`spawnDelayTicks`)
+   * and optional `T0+66` reinforcements are scheduled for `processPostTick`.
    */
   createCustomScenarioActors(): NpcActor[] {
     const scenario = this.customScenario;
     if (!scenario) return [];
     this.fighters.clear();
     this.labels.clear();
+    this.delayedCustomSpawns = [];
+    this.customWaveEffectsStarted = false;
     this.offer = null;
     this.pendingPick = null;
-    if (this.pendingSet) {
-      this.modifierState.installConfiguredSet(this.pendingSet);
-      this.pendingSet = null;
-    }
-    if (scenario.redFlag && !this.modifierState.selection.redFlag) {
-      this.modifierState.acceptModifier('redFlag', 1);
+    const initialModifiers: EncounterModifierSelection = {
+      ...(this.pendingSet ?? {}),
+      ...(scenario.modifiers ?? {}),
+      ...(scenario.redFlag ? { redFlag: 1 } : {}),
+    };
+    this.pendingSet = null;
+    if (Object.keys(initialModifiers).length > 0) {
+      this.modifierState.replaceSelection(initialModifiers, { resetDoom: true });
     }
     this.modifierState.startWave();
     this.stage = 'wave';
-    this.waveStartTick = SIMULATION_START_TICK;
+    this.wave = scenario.waveNumber ?? this.startWave;
+    this.waveStartTick = CUSTOM_SCENARIO_SPAWN_TICK;
     this.waveCompletedTick = null;
-    this.reinforcementTick = null;
-    this.reinforcements = [];
+
+    const layoutRandom = colosseumStreams.layout(this.seed, this.wave);
+    this.manticoreFirstStyle =
+      scenario.manticoreFirstStyle === 'ranged' || scenario.manticoreFirstStyle === 'magic'
+        ? scenario.manticoreFirstStyle
+        : layoutRandom() < 0.5
+          ? 'ranged'
+          : 'magic';
+
+    if (scenario.reinforcements && scenario.reinforcements.length > 0) {
+      const cols = COLOSSEUM_REINFORCEMENT_TILES.map(([x]) => x);
+      const drawn: ReinforcementDraw[] = [];
+      for (const species of scenario.reinforcements) {
+        const pool = cols.length > 0 ? cols : COLOSSEUM_REINFORCEMENT_TILES.map(([x]) => x);
+        const pickIdx = Math.floor(layoutRandom() * pool.length);
+        const [x] = pool.splice(pickIdx, 1);
+        drawn.push({ species, x: x ?? 32 });
+      }
+      this.reinforcements = drawn;
+      this.reinforcementTick = CUSTOM_SCENARIO_SPAWN_TICK + COLOSSEUM_REINFORCEMENT_DELAY_TICKS;
+    } else {
+      this.reinforcements = [];
+      this.reinforcementTick = null;
+    }
+
+    const immediate: { readonly index: number; readonly placement: ScenarioPlacement }[] = [];
+    const delayed: { readonly index: number; readonly spawnAtTick: number; readonly placement: ScenarioPlacement }[] =
+      [];
+    scenario.placements.forEach((placement, index) => {
+      const delay = placement.spawnDelayTicks ?? 0;
+      if (delay > 0) {
+        delayed.push({ index, spawnAtTick: CUSTOM_SCENARIO_SPAWN_TICK + delay, placement });
+      } else {
+        immediate.push({ index, placement });
+      }
+    });
+
+    immediate.sort((a, b) => customTurnRank(a.placement.kind) - customTurnRank(b.placement.kind) || a.index - b.index);
+    delayed.sort(
+      (a, b) =>
+        a.spawnAtTick - b.spawnAtTick ||
+        customTurnRank(a.placement.kind) - customTurnRank(b.placement.kind) ||
+        a.index - b.index,
+    );
+    this.delayedCustomSpawns = delayed.map(({ spawnAtTick, placement }) => ({ spawnAtTick, placement }));
 
     const actors: NpcActor[] = [];
-    for (const placement of scenario.placements) {
-      const pos: Coordinate = [placement.x, placement.y];
-      if (
-        placement.kind === 'fremennikBerserker' ||
-        placement.kind === 'fremennikArcher' ||
-        placement.kind === 'fremennikSeer'
-      ) {
-        const role =
-          placement.kind === 'fremennikBerserker'
-            ? 'berserker'
-            : placement.kind === 'fremennikArcher'
-              ? 'archer'
-              : 'seer';
-        const actor = createWarbander({
-          id: this.nextId(role),
-          role,
-          position: pos,
-          spawnTick: SIMULATION_START_TICK,
-          slotOffset: [0, 0],
-          relentless: this.relentless(),
-        });
-        this.fighters.set(actor.id, { actor, removalDelayTicks: WARBAND_REMOVAL_DELAY_TICKS });
-        this.labels.set(actor.id, WARBAND_DAMAGE_LABEL);
-        actors.push(actor);
-        continue;
-      }
-
-      if (placement.kind === 'manticore') {
-        const mode = placement.manticoreMode ?? 'uncharged';
-        const firstStyle = mode === 'uncharged_magic' || mode === 'charged_magic' ? 'magic' : 'ranged';
-        const precharged = mode === 'charged_ranged' || mode === 'charged_magic';
-        const actor = createManticore({
-          id: this.nextId('manticore'),
-          position: pos,
-          spawnTick: SIMULATION_START_TICK,
-          relentless: this.relentless(),
-          firstStyle,
-          precharged,
-        });
-        const spec = COLOSSEUM_WAVE_SPECIES.manticore;
-        this.fighters.set(actor.id, { actor, removalDelayTicks: spec.removalDelayTicks });
-        this.labels.set(actor.id, spec.damageLabel);
-        actors.push(actor);
-        continue;
-      }
-
-      if (placement.kind in COLOSSEUM_WAVE_SPECIES) {
-        const species = placement.kind as ColosseumWaveSpecies;
-        const spec = COLOSSEUM_WAVE_SPECIES[species];
-        const actor = spec.create({
-          id: this.nextId(species),
-          position: pos,
-          spawnTick: SIMULATION_START_TICK,
-          relentless: this.relentless(),
-          manticoreFirstStyle: 'ranged',
-          redFlag: Boolean(scenario.redFlag || this.modifierState.selection.redFlag),
-        });
-        this.fighters.set(actor.id, { actor, removalDelayTicks: spec.removalDelayTicks });
-        this.labels.set(actor.id, spec.damageLabel);
-        actors.push(actor);
-      }
+    for (const { placement } of immediate) {
+      const built = this.buildCustomPlacementActor(placement, CUSTOM_SCENARIO_SPAWN_TICK, scenario);
+      if (!built) continue;
+      this.fighters.set(built.actor.id, { actor: built.actor, removalDelayTicks: built.removalDelayTicks });
+      this.labels.set(built.actor.id, built.label);
+      actors.push(built.actor);
     }
     return actors;
+  }
+
+  private buildCustomPlacementActor(
+    placement: ScenarioPlacement,
+    spawnTick: number,
+    scenario: CustomScenarioConfig,
+  ): { readonly actor: NpcActor; readonly removalDelayTicks: number; readonly label: string } | null {
+    const pos: Coordinate = [placement.x, placement.y];
+    if (
+      placement.kind === 'fremennikBerserker' ||
+      placement.kind === 'fremennikArcher' ||
+      placement.kind === 'fremennikSeer'
+    ) {
+      const role =
+        placement.kind === 'fremennikBerserker'
+          ? 'berserker'
+          : placement.kind === 'fremennikArcher'
+            ? 'archer'
+            : 'seer';
+      const actor = createWarbander({
+        id: this.nextId(role),
+        role,
+        position: pos,
+        spawnTick,
+        slotOffset: WARBAND_SLOT_OFFSETS[role],
+        relentless: this.relentless(),
+      });
+      return { actor, removalDelayTicks: WARBAND_REMOVAL_DELAY_TICKS, label: WARBAND_DAMAGE_LABEL };
+    }
+
+    if (placement.kind === 'manticore') {
+      const mode = placement.manticoreMode ?? 'uncharged';
+      const firstStyle =
+        mode === 'uncharged_magic' || mode === 'charged_magic'
+          ? 'magic'
+          : mode === 'charged_ranged'
+            ? 'ranged'
+            : this.manticoreFirstStyle;
+      const precharged = mode === 'charged_ranged' || mode === 'charged_magic';
+      const actor = createManticore({
+        id: this.nextId('manticore'),
+        position: pos,
+        spawnTick,
+        relentless: this.relentless(),
+        firstStyle,
+        precharged,
+      });
+      const spec = COLOSSEUM_WAVE_SPECIES.manticore;
+      return { actor, removalDelayTicks: spec.removalDelayTicks, label: spec.damageLabel };
+    }
+
+    if (placement.kind in COLOSSEUM_WAVE_SPECIES) {
+      const species = placement.kind as ColosseumWaveSpecies;
+      const spec = COLOSSEUM_WAVE_SPECIES[species];
+      const actor = spec.create({
+        id: this.nextId(species),
+        position: pos,
+        spawnTick,
+        relentless: this.relentless(),
+        manticoreFirstStyle: this.manticoreFirstStyle,
+        redFlag: Boolean(scenario.redFlag || this.modifierState.selection.redFlag),
+      });
+      return { actor, removalDelayTicks: spec.removalDelayTicks, label: spec.damageLabel };
+    }
+    return null;
+  }
+
+  /**
+   * Live practice edit: updates active Colosseum modifiers mid-fight without restarting.
+   * Synchronizes Relentless on living fighters, Red Flag on living Minotaurs, and Solarflare /
+   * Bees! / Totemic actors immediately.
+   */
+  applyLiveModifiers(
+    selection: EncounterModifierSelection,
+    ctx: EncounterCommandContext,
+    options: { readonly resetDoom?: boolean } = {},
+  ): void {
+    this.pendingSet = null;
+    this.modifierState.replaceSelection(selection, options);
+    ctx.refreshEngineRules?.();
+
+    const nextRelentless = this.relentless();
+    const redFlag = Boolean(this.modifierState.selection.redFlag);
+    let minotaurBlockingChanged = false;
+    for (const fighter of this.fighters.values()) {
+      const actor = fighter.actor as NpcActor & { state?: { relentless?: number } };
+      if (actor.state && 'relentless' in actor.state) {
+        actor.state.relentless = nextRelentless;
+      }
+      if (minotaurDefinition.isActor(actor)) {
+        const nextTypeId = redFlag ? MINOTAUR_ROUTEFIND_NPC_ID : MINOTAUR_NPC_ID;
+        const nextBlocks = redFlag ? false : undefined;
+        if (actor.npcTypeId !== nextTypeId || actor.blocksNpcMovement !== nextBlocks) {
+          actor.npcTypeId = nextTypeId;
+          actor.blocksNpcMovement = nextBlocks;
+          minotaurBlockingChanged = true;
+        }
+      }
+    }
+    if (minotaurBlockingChanged) {
+      ctx.world.occupancy.reconcile(ctx.world.actors.values());
+    }
+    if (this.stage === 'wave') {
+      this.customWaveEffectsStarted = true;
+      this.effects.syncLiveModifiers(ctx, this.wave, this.npcRandom);
+    }
   }
 
   /**
@@ -443,10 +581,22 @@ export class ColosseumWaveRun {
    */
   processPostTick(ctx: EncounterContext): void {
     const { tick } = ctx;
+    if (this.stage === 'wave' && this.customScenario && this.delayedCustomSpawns.length > 0) {
+      const remaining: DelayedCustomSpawn[] = [];
+      for (const entry of this.delayedCustomSpawns) {
+        if (tick >= entry.spawnAtTick) {
+          const built = this.buildCustomPlacementActor(entry.placement, tick, this.customScenario);
+          if (built) this.admit(ctx, built.actor, built.removalDelayTicks, built.label);
+        } else {
+          remaining.push(entry);
+        }
+      }
+      this.delayedCustomSpawns = remaining;
+    }
     if (this.stage === 'wave') {
       for (const [id, fighter] of this.fighters)
         if (ctx.world.actors.get(id) !== fighter.actor) this.fighters.delete(id);
-      if (this.fighters.size === 0) this.completeWave(ctx);
+      if (this.fighters.size === 0 && this.delayedCustomSpawns.length === 0) this.completeWave(ctx);
     }
     if (
       this.stage === 'intermission' &&
@@ -461,6 +611,15 @@ export class ColosseumWaveRun {
       this.reinforcementTick = null;
       const gate = colosseumReinforcementGate(this.startTile(ctx));
       for (const spawn of placeReinforcements(this.reinforcements, gate)) this.spawnSpecies(ctx, spawn);
+    }
+    if (
+      this.stage === 'wave' &&
+      this.customScenario &&
+      !this.customWaveEffectsStarted &&
+      tick >= CUSTOM_SCENARIO_SPAWN_TICK
+    ) {
+      this.customWaveEffectsStarted = true;
+      this.effects.startWave(ctx, this.wave);
     }
     if (this.stage === 'wave') this.effects.processPostTick(ctx, this.npcRandom);
   }
@@ -505,9 +664,7 @@ export class ColosseumWaveRun {
       ctx.tickEvents.emit({
         type: 'game_message',
         kind: 'game',
-        segments: [
-          { text: 'Custom scenario completed! Press Ctrl+R to restart.' },
-        ],
+        segments: [{ text: 'Custom scenario completed! Press Ctrl+R to restart.' }],
       });
       this.effects.completeWave(ctx);
       this.pools.completeWave(this.modifierState.selection.reentry ?? 0);

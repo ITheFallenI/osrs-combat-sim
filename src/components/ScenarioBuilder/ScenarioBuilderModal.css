@@ -19,16 +19,15 @@
 }
 
 .rl-scenario-dialog {
-  width: min(940px, 100%);
+  width: min(976px, 100%);
   max-height: 100%;
   background: #232323;
-  border: 1px solid #3c3c3c;
+  border: 1px solid #484848;
   border-radius: 3px;
   display: flex;
   flex-direction: column;
   overflow: hidden;
   color: #d4d4d4;
-  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.75);
 }
 
 .rl-scenario-head {
@@ -255,12 +254,235 @@
 
 /* Right Info Column inside Modal (compact readout & placed list) ---------- */
 .rl-scenario-side {
-  width: 232px;
+  width: 264px;
   align-self: stretch;
   display: flex;
   flex-direction: column;
   gap: 7px;
   overflow-y: auto;
+  background: #141414;
+}
+
+.rl-side-tabs {
+  display: flex;
+  gap: 2px;
+  background: #1a1a1a;
+  border: 1px solid #2e2e2e;
+  border-radius: 2px;
+  padding: 2px;
+  flex-shrink: 0;
+}
+
+.rl-side-tab {
+  flex: 1;
+  border: none;
+  background: #1a1a1a;
+  color: #a5a5a5;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 4px 6px;
+  border-radius: 2px;
+  cursor: pointer;
+}
+
+.rl-side-tab:hover {
+  color: #ffffff;
+}
+
+.rl-side-tab--active {
+  background: #dc8a00;
+  color: #141414;
+}
+
+.rl-scenario-select {
+  background: #181818;
+  color: #e4e4e4;
+  border: 1px solid #3c3c3c;
+  border-radius: 2px;
+  font-size: 11px;
+  padding: 2px 5px;
+  font-family: var(--rl-font, "Segoe UI", sans-serif);
+}
+
+.rl-delay-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+}
+
+.rl-delay-btns {
+  display: flex;
+  gap: 3px;
+}
+
+.rl-placed-item__delay {
+  color: #7cc4ff;
+  font-weight: 600;
+}
+
+/* Colosseum Hard-Spawn Presets (shared by modal & sidebar; opaque scrollers for LCD text) */
+.rl-presets-card {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.rl-preset-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+}
+
+.rl-preset-filter-btn {
+  border: 1px solid #383838;
+  background: #242424;
+  color: #bdbdbd;
+  font-size: 10px;
+  font-weight: 600;
+  padding: 2px 6px;
+  border-radius: 2px;
+  cursor: pointer;
+}
+
+.rl-preset-filter-btn:hover {
+  color: #ffffff;
+  border-color: #555555;
+}
+
+.rl-preset-filter-btn--active {
+  background: #dc8a00;
+  border-color: #dc8a00;
+  color: #141414;
+}
+
+.rl-preset-tip {
+  background: #1c1912;
+  border: 1px solid #4c3b1c;
+  border-radius: 2px;
+  padding: 5px 7px;
+  font-size: 10.5px;
+  line-height: 1.35;
+  color: #d6cbb8;
+  flex-shrink: 0;
+}
+
+.rl-preset-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  overflow-y: auto;
+  background: #1b1b1b;
+  padding: 2px;
+}
+
+.rl-preset-list--sidebar {
+  max-height: 280px;
+}
+
+.rl-preset-list--modal {
+  flex: 1;
+  min-height: 0;
+  max-height: 360px;
+}
+
+.rl-preset-row {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 5px 6px;
+  background: #222222;
+  border: 1px solid #303030;
+  border-radius: 2px;
+}
+
+.rl-preset-list--modal .rl-preset-row {
+  flex-direction: row;
+  align-items: stretch;
+  gap: 6px;
+}
+
+.rl-preset-row--active {
+  background: #2d2415;
+  border-color: #dc8a00;
+}
+
+.rl-preset-row__select {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  background: transparent;
+  padding: 0;
+  text-align: left;
+  color: inherit;
+  font-family: inherit;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.rl-preset-row__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+}
+
+.rl-preset-row__name {
+  font-size: 11px;
+  font-weight: 600;
+  color: #ededed;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.rl-preset-row__summary {
+  font-size: 10px;
+  line-height: 1.3;
+  color: #9f9f9f;
+}
+
+.rl-preset-row__actions {
+  display: flex;
+  gap: 4px;
+  margin-top: 2px;
+}
+
+.rl-preset-row__actions .rl-btn {
+  flex: 1;
+}
+
+.rl-preset-badge {
+  font-size: 9px;
+  font-weight: 700;
+  padding: 1px 4px;
+  border-radius: 2px;
+  flex-shrink: 0;
+  text-transform: uppercase;
+}
+
+.rl-preset-badge--medium {
+  background: #233827;
+  color: #7ee08f;
+}
+
+.rl-preset-badge--hard {
+  background: #3d2e17;
+  color: #f3b856;
+}
+
+.rl-preset-badge--very-hard {
+  background: #422419;
+  color: #ff8e5c;
+}
+
+.rl-preset-badge--extreme {
+  background: #441b1b;
+  color: #ff6b6b;
 }
 
 .rl-selected-card {
@@ -284,6 +506,7 @@
   gap: 3px;
   max-height: 240px;
   overflow-y: auto;
+  background: #1b1b1b;
 }
 
 .rl-placed-item {

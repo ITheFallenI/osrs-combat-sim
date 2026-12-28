@@ -125,14 +125,17 @@ export function planColosseumOpening(
 ): ColosseumOpening {
   const custom = parseCustomScenario(mechanics[COLOSSEUM_CUSTOM_SCENARIO_KEY], 'colosseum');
   if (custom) {
-    const owned: EncounterModifierSelection = custom.redFlag ? { redFlag: 1 } : NO_MODIFIERS;
+    const owned: EncounterModifierSelection = {
+      ...(custom.modifiers ?? {}),
+      ...(custom.redFlag ? { redFlag: 1 } : {}),
+    };
     return {
       stage: 'choice',
-      wave: 11,
+      wave: custom.waveNumber ?? 11,
       configured: owned,
       owned,
       start: [custom.playerTile[0], custom.playerTile[1]],
-      facing: 1024,
+      facing: WAVE_START_FACING,
     };
   }
   const wave = resolveColosseumStartWave(mechanics);

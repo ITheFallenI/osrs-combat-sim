@@ -1,18 +1,21 @@
 import { z } from 'zod';
+import type { EncounterModifierSelection } from '../core/encounters/encounterFactory';
+import {
+  type ColosseumModifierId,
+  colosseumModifierTierCount,
+  SIMULATED_COLOSSEUM_MODIFIER_IDS,
+} from '../encounters/colosseum/modifiers/definitions';
 import { colosseumWaveFloorTiles } from '../encounters/colosseum/waves/arena';
-import { COLOSSEUM_SPAWN_POINTS } from '../encounters/colosseum/waves/layout';
+import { COLOSSEUM_SPAWN_POINTS, WARBAND_BERSERKER_BOX } from '../encounters/colosseum/waves/layout';
 import { COLOSSEUM_WAVE_START_TILE } from '../encounters/colosseum/waves/spawnLayout';
+import type { ColosseumWaveSpecies } from '../encounters/colosseum/waves/waveTable';
 import {
   INFERNO_ARENA_BOUNDS,
   INFERNO_PRACTICE_START_TILE,
   INFERNO_SPAWN_SLOTS,
 } from '../encounters/inferno/constants';
 import { INFERNO_PILLARS, PILLAR_SIZE, type PillarKey } from '../encounters/inferno/pillars';
-import {
-  WARBAND_ARCHER_NPC_ID,
-  WARBAND_BERSERKER_NPC_ID,
-  WARBAND_SEER_NPC_ID,
-} from '../npcs/colosseum/constants';
+import { WARBAND_ARCHER_NPC_ID, WARBAND_BERSERKER_NPC_ID, WARBAND_SEER_NPC_ID } from '../npcs/colosseum/constants';
 import { JAGUAR_WARRIOR_NPC_ID } from '../npcs/colosseum/jaguarWarrior';
 import { JAVELIN_COLOSSUS_NPC_ID } from '../npcs/colosseum/javelinColossus';
 import { MANTICORE_NPC_ID } from '../npcs/colosseum/manticore';
@@ -41,6 +44,7 @@ export type InfernoScenarioNpcKind = 'nibbler' | 'bat' | 'blob' | 'meleer' | 'ra
 export type ScenarioNpcKind = ColosseumScenarioNpcKind | InfernoScenarioNpcKind;
 
 export type ManticoreScenarioMode = 'uncharged' | 'uncharged_magic' | 'charged_ranged' | 'charged_magic';
+export type ManticoreWaveFirstStyle = 'ranged' | 'magic' | 'random';
 
 export interface ScenarioPlacement {
   readonly id: string;
@@ -48,6 +52,8 @@ export interface ScenarioPlacement {
   readonly x: number;
   readonly y: number;
   readonly manticoreMode?: ManticoreScenarioMode;
+  /** Optional delay in ticks after wave start T0 (0 = spawns at T0; e.g. 6 or 66 for delayed/reinforcement adds). */
+  readonly spawnDelayTicks?: number;
 }
 
 export interface CustomScenarioConfig {
@@ -58,6 +64,14 @@ export interface CustomScenarioConfig {
   readonly destroyedPillars?: Readonly<Record<PillarKey, boolean>>;
   readonly redFlag?: boolean;
   readonly countdownSeconds?: number;
+  /** Optional Colosseum wave number (1-11) for authentic wave metadata. */
+  readonly waveNumber?: number;
+  /** Optional authentic T0+66 Colosseum gate reinforcements (e.g. ['minotaur', 'serpentShaman']). */
+  readonly reinforcements?: readonly ColosseumWaveSpecies[];
+  /** Shared first orb style for uncharged Manticores in the wave ('random' matches live Colosseum 50/50). */
+  readonly manticoreFirstStyle?: ManticoreWaveFirstStyle;
+  /** Optional Colosseum modifiers active from tick 0 on this custom scenario. */
+  readonly modifiers?: EncounterModifierSelection;
 }
 
 export interface SavedScenarioEntry {
@@ -496,12 +510,22 @@ export const INFERNO_CUSTOM_SCENARIO_KEY = 'infernoCustomScenario' as const;
 const COLOSSEUM_KIND_SET = new Set<string>(COLOSSEUM_SCENARIO_PALETTE.map((e) => e.kind));
 const INFERNO_KIND_SET = new Set<string>(INFERNO_SCENARIO_PALETTE.map((e) => e.kind));
 
+const COLOSSEUM_REINFORCEMENT_SPECIES = z.enum([
+  'serpentShaman',
+  'jaguarWarrior',
+  'javelinColossus',
+  'manticore',
+  'minotaur',
+  'shockwaveColossus',
+]);
+
 const placementSchema = z.object({
   id: z.string().min(1).max(64),
   kind: z.string(),
   x: z.number().int(),
   y: z.number().int(),
   manticoreMode: z.enum(['uncharged', 'uncharged_magic', 'charged_ranged', 'charged_magic']).optional(),
+  spawnDelayTicks: z.number().int().min(0).max(200).optional(),
 });
 
 const scenarioSchema = z.object({
@@ -518,16 +542,28 @@ const scenarioSchema = z.object({
     .optional(),
   redFlag: z.boolean().optional(),
   countdownSeconds: z.number().int().min(0).max(5).optional(),
+  waveNumber: z.number().int().min(1).max(11).optional(),
+  reinforcements: z.array(COLOSSEUM_REINFORCEMENT_SPECIES).max(4).optional(),
+  manticoreFirstStyle: z.enum(['ranged', 'magic', 'random']).optional(),
+  modifiers: z.record(z.string(), z.union([z.literal(1), z.literal(2), z.literal(3)])).optional(),
 });
+
+function sanitizeCustomModifiers(raw?: Readonly<Record<string, 1 | 2 | 3>>): EncounterModifierSelection | undefined {
+  if (!raw) return undefined;
+  const cleaned: Record<string, 1 | 2 | 3> = {};
+  for (const [id, tier] of Object.entries(raw)) {
+    if (!SIMULATED_COLOSSEUM_MODIFIER_IDS.includes(id as ColosseumModifierId)) continue;
+    const maxTier = colosseumModifierTierCount(id as ColosseumModifierId);
+    if (tier >= 1 && tier <= maxTier) cleaned[id] = tier;
+  }
+  return Object.keys(cleaned).length > 0 ? (cleaned as EncounterModifierSelection) : undefined;
+}
 
 export function serializeCustomScenario(config: CustomScenarioConfig): string {
   return JSON.stringify(config);
 }
 
-export function parseCustomScenario(
-  raw: unknown,
-  expectedArena?: ScenarioArenaId,
-): CustomScenarioConfig | null {
+export function parseCustomScenario(raw: unknown, expectedArena?: ScenarioArenaId): CustomScenarioConfig | null {
   if (typeof raw !== 'string' || raw.trim() === '') return null;
   try {
     const parsed = scenarioSchema.safeParse(JSON.parse(raw));
@@ -544,8 +580,10 @@ export function parseCustomScenario(
         x: p.x,
         y: p.y,
         ...(p.manticoreMode ? { manticoreMode: p.manticoreMode } : {}),
+        ...(p.spawnDelayTicks !== undefined && p.spawnDelayTicks > 0 ? { spawnDelayTicks: p.spawnDelayTicks } : {}),
       });
     }
+    const cleanModifiers = sanitizeCustomModifiers(data.modifiers);
     return {
       version: 1,
       arena: data.arena,
@@ -554,6 +592,10 @@ export function parseCustomScenario(
       ...(data.destroyedPillars ? { destroyedPillars: data.destroyedPillars } : {}),
       ...(data.redFlag !== undefined ? { redFlag: data.redFlag } : {}),
       ...(data.countdownSeconds !== undefined ? { countdownSeconds: data.countdownSeconds } : {}),
+      ...(data.waveNumber !== undefined ? { waveNumber: data.waveNumber } : {}),
+      ...(data.reinforcements && data.reinforcements.length > 0 ? { reinforcements: data.reinforcements } : {}),
+      ...(data.manticoreFirstStyle ? { manticoreFirstStyle: data.manticoreFirstStyle } : {}),
+      ...(cleanModifiers ? { modifiers: cleanModifiers } : {}),
     };
   } catch {
     return null;
@@ -569,58 +611,74 @@ export function createDefaultScenario(arena: ScenarioArenaId): CustomScenarioCon
     placements: [],
     ...(arena === 'inferno'
       ? { destroyedPillars: { west: false, south: false, northEast: false } }
-      : { redFlag: false }),
+      : { redFlag: false, waveNumber: 10 }),
     countdownSeconds: 3,
   };
 }
 
-/** Generate a randomized realistic pillar-stack scenario to tweak or drill immediately. */
+/** Generate a randomized realistic wave-start scenario to tweak or drill immediately. */
 export function generateRandomScenario(arena: ScenarioArenaId): CustomScenarioConfig {
   const spec = SCENARIO_ARENA_SPECS[arena];
   const destroyedPillars = arena === 'inferno' ? { west: false, south: false, northEast: false } : undefined;
-  const spots = [...spec.spawnSpots].sort(() => Math.random() - 0.5);
+  const now = Date.now();
 
   const placements: ScenarioPlacement[] = [];
   if (arena === 'colosseum') {
-    const pool: readonly { kind: ColosseumScenarioNpcKind; manticoreMode?: ManticoreScenarioMode }[] = [
-      { kind: 'manticore', manticoreMode: Math.random() < 0.5 ? 'charged_ranged' : 'charged_magic' },
-      { kind: 'javelinColossus' },
-      { kind: 'shockwaveColossus' },
-      { kind: 'minotaur' },
-      { kind: 'serpentShaman' },
-      { kind: 'jaguarWarrior' },
-    ];
-    const count = 4;
-    for (let i = 0; i < Math.min(count, spots.length); i++) {
-      const pick = pool[i % pool.length]!;
-      const [x, y] = spots[i]!;
-      if (isScenarioFootprintValid(arena, x, y, scenarioNpcSize(pick.kind))) {
+    // Use the 9 standard spawn points clear of start NW (23, 36), plus an authentic Warband trio
+    // and uncharged Manticores so spawn ticks, movement, and attack delays match real waves 10-11.
+    const standardSpots = [...COLOSSEUM_SPAWN_POINTS.slice(0, 9)].sort(() => Math.random() - 0.5);
+    const waveNumber = Math.random() < 0.5 ? 10 : 11;
+    const composition: readonly ColosseumScenarioNpcKind[] =
+      waveNumber === 10
+        ? ['javelinColossus', 'javelinColossus', 'manticore', 'manticore']
+        : ['javelinColossus', 'manticore', 'manticore', 'shockwaveColossus'];
+
+    const bx =
+      WARBAND_BERSERKER_BOX.minX +
+      Math.floor(Math.random() * (WARBAND_BERSERKER_BOX.maxX - WARBAND_BERSERKER_BOX.minX + 1));
+    const by =
+      WARBAND_BERSERKER_BOX.minY +
+      Math.floor(Math.random() * (WARBAND_BERSERKER_BOX.maxY - WARBAND_BERSERKER_BOX.minY + 1));
+    placements.push(
+      { id: `rand_fb_${now}`, kind: 'fremennikBerserker', x: bx, y: by },
+      { id: `rand_fa_${now}`, kind: 'fremennikArcher', x: bx - 1, y: by - 1 },
+      { id: `rand_fs_${now}`, kind: 'fremennikSeer', x: bx + 1, y: by - 1 },
+    );
+
+    for (let i = 0; i < composition.length; i++) {
+      const kind = composition[i]!;
+      const [x, y] = standardSpots[i]!;
+      if (isScenarioFootprintValid(arena, x, y, scenarioNpcSize(kind))) {
         placements.push({
-          id: `rand_${i}_${Date.now()}`,
-          kind: pick.kind,
+          id: `rand_${i}_${now}`,
+          kind,
           x,
           y,
-          ...(pick.manticoreMode ? { manticoreMode: pick.manticoreMode } : {}),
+          ...(kind === 'manticore' ? { manticoreMode: 'uncharged' as const } : {}),
         });
       }
     }
     return {
       version: 1,
       arena: 'colosseum',
-      playerTile: [25, 25], // Just south of SW pillar — classic Colosseum start!
+      playerTile: [COLOSSEUM_WAVE_START_TILE[0], COLOSSEUM_WAVE_START_TILE[1]],
       placements,
+      waveNumber,
+      reinforcements: ['minotaur', 'serpentShaman'],
+      manticoreFirstStyle: 'random',
       redFlag: false,
       countdownSeconds: 3,
     };
   }
 
+  const spots = [...spec.spawnSpots].sort(() => Math.random() - 0.5);
   const infernoPool: readonly InfernoScenarioNpcKind[] = ['mager', 'ranger', 'blob', 'meleer', 'bat'];
   for (let i = 0; i < Math.min(infernoPool.length, spots.length); i++) {
     const kind = infernoPool[i]!;
     const [x, y] = spots[i]!;
     if (isScenarioFootprintValid('inferno', x, y, scenarioNpcSize(kind), destroyedPillars)) {
       placements.push({
-        id: `rand_inf_${i}_${Date.now()}`,
+        id: `rand_inf_${i}_${now}`,
         kind,
         x,
         y,
@@ -638,10 +696,7 @@ export function generateRandomScenario(arena: ScenarioArenaId): CustomScenarioCo
 }
 
 /** Snapshot live player + NPCs from the currently running Colosseum or Inferno fight. */
-export function snapshotScenarioFromSimulation(
-  arena: ScenarioArenaId,
-  state: SimulationState,
-): CustomScenarioConfig {
+export function snapshotScenarioFromSimulation(arena: ScenarioArenaId, state: SimulationState): CustomScenarioConfig {
   const placements: ScenarioPlacement[] = [];
   let idx = 0;
 

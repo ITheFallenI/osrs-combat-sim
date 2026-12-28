@@ -81,7 +81,7 @@ import { resolveZukSetTimerPosition } from './components/ZukSetTimerOverlay';
 import { ReplayPresentationProvider } from './contexts/ReplayPresentationContext';
 import { WorkspaceDockContext } from './contexts/WorkspaceDockContext';
 import type { EncounterModifierSelection } from './core/encounters/encounterFactory';
-import { zukWaveState } from './core/encounters/snapshot';
+import { isSolHereditSnapshot, zukWaveState } from './core/encounters/snapshot';
 import { resolveEncounterPresetsKey } from './core/encounters/variantTypes';
 import { GamePanelTabStore } from './core/gamePanelTabStore';
 import type { ReplayUiState, ReplayViewportState } from './core/ReplayRecorder';
@@ -535,6 +535,10 @@ function AppShell({ devHarness, runeliteShell }: { devHarness?: DevHarnessBoot; 
   const [escapeMenuOpen, setEscapeMenuOpen] = useState(false);
   const [scenarioDraft, setScenarioDraft] = useState<CustomScenarioConfig>(() => createDefaultScenario('colosseum'));
   const [savedScenarios, setSavedScenarios] = useState<SavedScenarioEntry[]>(loadSavedScenarios);
+  const [pendingLiveColosseumModifiers, setPendingLiveColosseumModifiers] = useState<{
+    readonly tick: number;
+    readonly modifiers: EncounterModifierSelection;
+  } | null>(null);
   const [runeliteToast, setRuneliteToast] = useState<{
     readonly message: string;
     readonly action?: { readonly label: string; readonly onClick: () => void } | null;
@@ -3218,7 +3222,7 @@ function AppShell({ devHarness, runeliteShell }: { devHarness?: DevHarnessBoot; 
       if (scenario.arena === 'colosseum') {
         enterEncounter('sol_heredit', undefined, {
           mechanics: {
-            [COLOSSEUM_START_WAVE_KEY]: '11',
+            [COLOSSEUM_START_WAVE_KEY]: String(scenario.waveNumber ?? 11),
             [COLOSSEUM_CUSTOM_SCENARIO_KEY]: serializeCustomScenario(scenario),
           },
         });
@@ -3244,6 +3248,98 @@ function AppShell({ devHarness, runeliteShell }: { devHarness?: DevHarnessBoot; 
       enterEncounter(INFERNO_KIND, undefined, { mechanics: { [INFERNO_CUSTOM_SCENARIO_KEY]: '' } });
     }
   }, [activeEncounterKind, enterEncounter]);
+
+  // Clear optimistic live-modifier highlight once the engine advances past the queued tick or changes encounter.
+  useEffect(() => {
+    if (!pendingLiveColosseumModifiers) return;
+    if (
+      activeEncounterKind !== 'sol_heredit' ||
+      simulationState.currentTick !== pendingLiveColosseumModifiers.tick
+    ) {
+      setPendingLiveColosseumModifiers(null);
+    }
+  }, [activeEncounterKind, simulationState.currentTick, pendingLiveColosseumModifiers]);
+
+  const handleApplyLiveColosseumModifiers = useCallback(
+    (next: EncounterModifierSelection) => {
+      if (replay.replayMode || activeEncounterKind !== 'sol_heredit') return;
+      const command = {
+        encounter: 'sol_heredit',
+        type: 'set-live-modifiers',
+        modifiers: next,
+      } as const;
+      const engine = engineRef.current;
+      // When paused or holding in the fight-start countdown, apply immediately so orbs/bees/Frailty HP
+      // update visually right away; while live ticking, queue at the next tick boundary for replay safety.
+      if (!clockAutoAdvances || fightStartCountdownActive) {
+        if (engine.executeEncounterCommand(command)) {
+          setPendingLiveColosseumModifiers(null);
+          setSimulationState(engine.getState());
+        }
+        return;
+      }
+      if (handleExecuteEncounterCommand(command)) {
+        setPendingLiveColosseumModifiers({ tick: simulationState.currentTick, modifiers: next });
+      }
+    },
+    [
+      replay.replayMode,
+      activeEncounterKind,
+      engineRef,
+      clockAutoAdvances,
+      fightStartCountdownActive,
+      setSimulationState,
+      handleExecuteEncounterCommand,
+      simulationState.currentTick,
+    ],
+  );
+
+  const handleResetColosseumDoom = useCallback(() => {
+    if (replay.replayMode || activeEncounterKind !== 'sol_heredit') return;
+    const command = { encounter: 'sol_heredit', type: 'reset-doom' } as const;
+    const engine = engineRef.current;
+    if (!clockAutoAdvances || fightStartCountdownActive) {
+      if (engine.executeEncounterCommand(command)) {
+        setSimulationState(engine.getState());
+      }
+      return;
+    }
+    handleExecuteEncounterCommand(command);
+  }, [
+    replay.replayMode,
+    activeEncounterKind,
+    engineRef,
+    clockAutoAdvances,
+    fightStartCountdownActive,
+    setSimulationState,
+    handleExecuteEncounterCommand,
+  ]);
+
+  const liveColosseumModifiers = useMemo(() => {
+    if (sceneState.kind !== 'encounter' || activeEncounterKind !== 'sol_heredit') return undefined;
+    const snapshot = simulationState.encounter;
+    if (!isSolHereditSnapshot(snapshot)) return undefined;
+    const activeMods =
+      pendingLiveColosseumModifiers && pendingLiveColosseumModifiers.tick === simulationState.currentTick
+        ? pendingLiveColosseumModifiers.modifiers
+        : snapshot.state.modifiers;
+    return {
+      modifiers: activeMods,
+      doomStacks: snapshot.state.doomStacks,
+      disabled: replay.replayMode,
+      onChange: handleApplyLiveColosseumModifiers,
+      onResetDoom: handleResetColosseumDoom,
+    };
+  }, [
+    sceneState.kind,
+    activeEncounterKind,
+    simulationState.encounter,
+    simulationState.currentTick,
+    pendingLiveColosseumModifiers,
+    replay.replayMode,
+    handleApplyLiveColosseumModifiers,
+    handleResetColosseumDoom,
+  ]);
 
   const handleApplyInventorySetup = useCallback(
     (name: string, loadout: EncounterLoadout) => {
@@ -3334,6 +3430,7 @@ function AppShell({ devHarness, runeliteShell }: { devHarness?: DevHarnessBoot; 
             onExitCustomScenario={handleExitCustomScenario}
             onLoadCurrentFight={handleLoadCurrentFightIntoScenario}
             onDeleteSaved={handleDeleteSavedScenario}
+            liveColosseumModifiers={liveColosseumModifiers}
           />
         );
       case 'practice':
@@ -3356,6 +3453,7 @@ function AppShell({ devHarness, runeliteShell }: { devHarness?: DevHarnessBoot; 
             onOpenModifiers={topChromeModifiers ? topChromeModifiers.onOpen : undefined}
             onOpenLessons={trainingLauncher ? trainingLauncher.onToggle : handleOpenTutorialPicker}
             onExplore={openEncounterPicker}
+            liveColosseumModifiers={liveColosseumModifiers}
           />
         );
       case 'loadout':

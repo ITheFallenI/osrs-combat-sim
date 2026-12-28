@@ -115,7 +115,7 @@ export class SolWaveDirector {
   readonly beams = new SolBeamRounds();
   private readonly encounterSeed: number;
   private readonly random: () => number;
-  private readonly modifiers: EncounterModifierSelection;
+  private modifiers: EncounterModifierSelection;
   private readonly definitions: NpcDefinitionCollection;
   private outcome: EncounterOutcome = { phase: 'active' };
   private boss: SolActor | null = null;
@@ -154,6 +154,15 @@ export class SolWaveDirector {
   configureRunStart(mechanics: Readonly<Partial<MechanicsConfig>>): void {
     // A run that starts with his attacks off has nothing to cancel on its first tick.
     this.attacksWereEnabled = mechanics.solHereditAttacks !== false;
+  }
+
+  /** Live practice edit: applies new modifier tiers immediately to Sol and his modifier effects. */
+  applyLiveModifiers(selection: EncounterModifierSelection, ctx: EncounterCommandContext): void {
+    this.modifiers = selection;
+    if (this.boss) {
+      (this.boss.state as { relentless: number }).relentless = selection.relentless ?? 0;
+    }
+    this.modifierEffects.syncLiveModifiers(selection, ctx, this.boss?.alive === true, this.random);
   }
 
   createSol(): SolActor {
@@ -582,8 +591,11 @@ export class SolWaveDirector {
   }
 }
 
-/** The run owner's commands: the intermission's Continue and the practice restarts. */
-type SolRunCommand = Extract<SolHereditEncounterCommand, { type: 'confirm-modifier' | 'go-to-wave' | 'retry-wave' }>;
+/** The run owner's commands: the intermission's Continue, live modifier edits, and the practice restarts. */
+type SolRunCommand = Extract<
+  SolHereditEncounterCommand,
+  { type: 'confirm-modifier' | 'set-live-modifiers' | 'reset-doom' | 'go-to-wave' | 'retry-wave' }
+>;
 export type SolStageCommand = Exclude<SolHereditEncounterCommand, SolRunCommand>;
 
 /** Sol's own commands, so the run owner can route the rest. */
@@ -591,6 +603,8 @@ export function isSolStageCommand(command: EncounterCommand): command is SolStag
   return (
     command.encounter === 'sol_heredit' &&
     command.type !== 'confirm-modifier' &&
+    command.type !== 'set-live-modifiers' &&
+    command.type !== 'reset-doom' &&
     command.type !== 'go-to-wave' &&
     command.type !== 'retry-wave'
   );

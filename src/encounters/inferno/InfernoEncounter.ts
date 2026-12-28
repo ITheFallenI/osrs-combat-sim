@@ -189,8 +189,15 @@ export class InfernoEncounter implements Encounter {
   private readonly random = (): number => this.decisions.next();
   private nextActorId = 0;
   private setup: InfernoRunSetup = resolveInfernoRunSetup({});
-  /** Free-placed custom scenario (`ScenarioBuilder`); spawns pillars & NPCs directly at tick 0. */
+  /** Free-placed custom scenario (`ScenarioBuilder`); spawns pillars & NPCs with authentic T0 timing. */
   private customScenario: CustomScenarioConfig | null = null;
+  /** Custom placements with `spawnDelayTicks > 0`, spawned in `processPostTick`. */
+  private delayedCustomSpawns: {
+    readonly spawnAtTick: number;
+    readonly kind: InfernoWaveNpcKind;
+    readonly x: number;
+    readonly y: number;
+  }[] = [];
   private wave = 1;
   private phase: InfernoWavePhase = 'countdown';
   private nextWaveTick: number | null = null;
@@ -296,13 +303,25 @@ export class InfernoEncounter implements Encounter {
       const standing = this.pillars.filter((runtime) => runtime.intact).map((runtime) => runtime.pillar.key);
       this.waveNibblerPillar = standing[0] ?? null;
       this.combatants.clear();
+      this.delayedCustomSpawns = [];
+      const customSpawnTick = SIMULATION_START_TICK + 1;
       for (const placement of this.customScenario.placements) {
         const kind = placement.kind as InfernoWaveNpcKind;
         if (!(kind in INFERNO_WAVE_SPAWNERS)) continue;
+        const delay = placement.spawnDelayTicks ?? 0;
+        if (delay > 0) {
+          this.delayedCustomSpawns.push({
+            spawnAtTick: customSpawnTick + delay,
+            kind,
+            x: placement.x,
+            y: placement.y,
+          });
+          continue;
+        }
         const actor = INFERNO_WAVE_SPAWNERS[kind]({
           id: this.allocateId(kind),
           position: [placement.x, placement.y],
-          spawnTick: SIMULATION_START_TICK,
+          spawnTick: customSpawnTick,
           origin: 'wave',
         });
         this.combatants.set(actor.id, { kind, origin: 'wave' });
@@ -420,12 +439,16 @@ export class InfernoEncounter implements Encounter {
   }
   moveNpc(actor: NpcActor, ctx: EncounterContext): NpcMovementRequest[] {
     if (this.zuk) return this.zuk.moveNpc(actor, ctx, this.definitions);
+    if (this.customScenario && ctx.tick <= SIMULATION_START_TICK + 1 && this.combatants.has(actor.id)) return [];
     return this.definitions.move(actor, this.npcContext(ctx));
   }
   resolveNpcLocalEffects(actor: NpcActor, ctx: EncounterContext): EnvironmentalDamage[] {
     return this.definitions.resolveLocalEffects(actor, this.npcContext(ctx));
   }
   processNpcTick(actor: NpcActor, ctx: EncounterContext): EncounterTickResult {
+    if (this.customScenario && ctx.tick <= SIMULATION_START_TICK + 1 && this.combatants.has(actor.id)) {
+      return { environmentalDamages: [] };
+    }
     return this.definitions.tick(actor, this.npcContext(ctx));
   }
   /** A batch spawned here takes its first turn next tick, as the captures' `add` ticks show. */
@@ -433,6 +456,17 @@ export class InfernoEncounter implements Encounter {
     if (this.zuk) {
       this.zuk.processPostTick(ctx, mechanics);
       return [];
+    }
+    if (this.customScenario && this.delayedCustomSpawns.length > 0) {
+      const remaining: typeof this.delayedCustomSpawns = [];
+      for (const entry of this.delayedCustomSpawns) {
+        if (ctx.tick >= entry.spawnAtTick) {
+          this.spawnCombatant(entry.kind, { position: [entry.x, entry.y], origin: 'wave' }, ctx);
+        } else {
+          remaining.push(entry);
+        }
+      }
+      this.delayedCustomSpawns = remaining;
     }
     this.checkWaveCompletion(ctx);
     if (
@@ -869,7 +903,7 @@ export class InfernoEncounter implements Encounter {
   private checkWaveCompletion(ctx: SpawnContext): void {
     if (this.phase !== 'active') return;
     for (const id of [...this.combatants.keys()]) if (!ctx.world.getNpc(id)) this.combatants.delete(id);
-    if (this.combatants.size > 0) return;
+    if (this.combatants.size > 0 || this.delayedCustomSpawns.length > 0) return;
     if (this.customScenario) {
       ctx.tickEvents.emit({
         type: 'game_message',

@@ -1,7 +1,14 @@
 import type React from 'react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { ColosseumWaveSpecies } from '../../encounters/colosseum/waves/waveTable';
 import type { PillarKey } from '../../encounters/inferno/pillars';
 import { ESC_PRIORITY, useEscapeLayer } from '../../hooks/useEscapeLayer';
+import {
+  COLOSSEUM_PRESET_CATEGORIES,
+  COLOSSEUM_SPAWN_PRESETS,
+  type ColosseumPresetCategory,
+  type ColosseumSpawnPreset,
+} from '../../scenario/colosseumPresets';
 import {
   COLOSSEUM_SCENARIO_PALETTE,
   type CustomScenarioConfig,
@@ -37,7 +44,13 @@ type SelectionTarget = { readonly kind: 'player' } | { readonly kind: 'npc'; rea
 interface DragState {
   readonly target:
     | { readonly kind: 'player'; readonly origX: number; readonly origY: number }
-    | { readonly kind: 'npc'; readonly id: string; readonly size: number; readonly origX: number; readonly origY: number };
+    | {
+        readonly kind: 'npc';
+        readonly id: string;
+        readonly size: number;
+        readonly origX: number;
+        readonly origY: number;
+      };
   readonly startClientX: number;
   readonly startClientY: number;
   readonly grabOffsetX: number;
@@ -63,6 +76,32 @@ export interface ScenarioBuilderModalProps {
 const TILE_PX = 14;
 const MAX_HISTORY = 50;
 const MANTICORE_CYCLE_ORDER: readonly ManticoreScenarioMode[] = ['uncharged', 'charged_ranged', 'charged_magic'];
+
+type ReinforcementPresetKey = 'none' | 'jaguar' | 'jaguar_shaman' | 'minotaur' | 'minotaur_shaman';
+
+const REINFORCEMENT_OPTIONS: readonly {
+  readonly key: ReinforcementPresetKey;
+  readonly label: string;
+  readonly species: readonly ColosseumWaveSpecies[];
+}[] = [
+  { key: 'none', label: 'Off', species: [] },
+  { key: 'jaguar', label: 'Jaguar (W1–3)', species: ['jaguarWarrior'] },
+  { key: 'jaguar_shaman', label: 'Jag + Sham (W4–6)', species: ['jaguarWarrior', 'serpentShaman'] },
+  { key: 'minotaur', label: 'Minotaur (W7–9)', species: ['minotaur'] },
+  { key: 'minotaur_shaman', label: 'Mino + Sham (W10–11)', species: ['minotaur', 'serpentShaman'] },
+];
+
+function reinforcementKeyOf(list?: readonly ColosseumWaveSpecies[]): ReinforcementPresetKey {
+  if (!list || list.length === 0) return 'none';
+  const hasMino = list.includes('minotaur');
+  const hasJag = list.includes('jaguarWarrior');
+  const hasSham = list.includes('serpentShaman');
+  if (hasMino && hasSham) return 'minotaur_shaman';
+  if (hasMino) return 'minotaur';
+  if (hasJag && hasSham) return 'jaguar_shaman';
+  if (hasJag) return 'jaguar';
+  return 'none';
+}
 
 function nextManticoreMode(current?: ManticoreScenarioMode): ManticoreScenarioMode {
   const idx = MANTICORE_CYCLE_ORDER.indexOf(current ?? 'uncharged');
@@ -123,10 +162,26 @@ export const ScenarioBuilderModal: React.FC<ScenarioBuilderModalProps> = ({
   const [redoStack, setRedoStack] = useState<readonly CustomScenarioConfig[]>([]);
   const [showLos, setShowLos] = useState(true);
   const [hoverTile, setHoverTile] = useState<readonly [number, number] | null>(null);
+  const [sideTab, setSideTab] = useState<'inspector' | 'presets'>('inspector');
+  const [presetCategory, setPresetCategory] = useState<'all' | ColosseumPresetCategory>('all');
+  const [activePresetId, setActivePresetId] = useState<string | null>(null);
   const [saveName, setSaveName] = useState('');
   const [importOpen, setImportOpen] = useState(false);
   const [importText, setImportText] = useState('');
   const svgRef = useRef<SVGSVGElement | null>(null);
+
+  const filteredPresets = useMemo(
+    () =>
+      presetCategory === 'all'
+        ? COLOSSEUM_SPAWN_PRESETS
+        : COLOSSEUM_SPAWN_PRESETS.filter((preset) => preset.category === presetCategory),
+    [presetCategory],
+  );
+
+  const activePreset = useMemo(
+    () => COLOSSEUM_SPAWN_PRESETS.find((preset) => preset.id === activePresetId) ?? null,
+    [activePresetId],
+  );
 
   useEscapeLayer(ESC_PRIORITY.ENCOUNTER_PICKER, open, onClose);
 
@@ -177,8 +232,36 @@ export const ScenarioBuilderModal: React.FC<ScenarioBuilderModalProps> = ({
     if (arena === scenario.arena) return;
     setSelection(null);
     setDragState(null);
+    setActivePresetId(null);
+    if (arena === 'inferno') setSideTab('inspector');
     commitChange(createDefaultScenario(arena));
   };
+
+  const applyPreset = (preset: ColosseumSpawnPreset) => {
+    setSelection(null);
+    setDragState(null);
+    setActivePresetId(preset.id);
+    commitChange(preset.scenario);
+    onNotify(`Loaded preset: ${preset.name}`);
+  };
+
+  const updatePlacementDelay = useCallback(
+    (id: string, delayTicks: number) => {
+      const clamped = Math.max(0, Math.min(200, Math.round(delayTicks)));
+      commitChange({
+        ...scenario,
+        placements: scenario.placements.map((p) => {
+          if (p.id !== id) return p;
+          if (clamped === 0) {
+            const { spawnDelayTicks: _drop, ...rest } = p;
+            return rest;
+          }
+          return { ...p, spawnDelayTicks: clamped };
+        }),
+      });
+    },
+    [scenario, commitChange],
+  );
 
   const clientToTile = useCallback(
     (clientX: number, clientY: number): readonly [number, number] | null => {
@@ -451,9 +534,7 @@ export const ScenarioBuilderModal: React.FC<ScenarioBuilderModalProps> = ({
 
     // Empty tile clicked: toggle intact Inferno pillar if clicked directly on one
     if (scenario.arena === 'inferno') {
-      const hitPillar = spec.pillars.find(
-        (p) => tx >= p.x && tx < p.x + p.size && ty >= p.y && ty < p.y + p.size,
-      );
+      const hitPillar = spec.pillars.find((p) => tx >= p.x && tx < p.x + p.size && ty >= p.y && ty < p.y + p.size);
       if (hitPillar) {
         const isDestroyed = Boolean(scenario.destroyedPillars?.[hitPillar.key as PillarKey]);
         if (!isDestroyed) {
@@ -501,7 +582,8 @@ export const ScenarioBuilderModal: React.FC<ScenarioBuilderModalProps> = ({
     const nextX = tx - dragState.grabOffsetX;
     const nextY = ty - dragState.grabOffsetY;
     const dist = Math.hypot(event.clientX - dragState.startClientX, event.clientY - dragState.startClientY);
-    const active = dragState.active || dist >= 4 || nextX !== dragState.target.origX || nextY !== dragState.target.origY;
+    const active =
+      dragState.active || dist >= 4 || nextX !== dragState.target.origX || nextY !== dragState.target.origY;
     const valid =
       dragState.target.kind === 'player'
         ? isScenarioTileWalkable(scenario.arena, nextX, nextY, scenario.destroyedPillars)
@@ -569,9 +651,7 @@ export const ScenarioBuilderModal: React.FC<ScenarioBuilderModalProps> = ({
       return;
     }
     if (scenario.arena === 'inferno') {
-      const hitPillar = spec.pillars.find(
-        (p) => tx >= p.x && tx < p.x + p.size && ty >= p.y && ty < p.y + p.size,
-      );
+      const hitPillar = spec.pillars.find((p) => tx >= p.x && tx < p.x + p.size && ty >= p.y && ty < p.y + p.size);
       if (hitPillar) toggleInfernoPillar(hitPillar.key as PillarKey);
     }
   };
@@ -623,7 +703,7 @@ export const ScenarioBuilderModal: React.FC<ScenarioBuilderModalProps> = ({
   }, [placementLosMap]);
 
   const selectedPlacement = useMemo(
-    () => (selection?.kind === 'npc' ? effectivePlacements.find((p) => p.id === selection.id) ?? null : null),
+    () => (selection?.kind === 'npc' ? (effectivePlacements.find((p) => p.id === selection.id) ?? null) : null),
     [selection, effectivePlacements],
   );
 
@@ -653,7 +733,8 @@ export const ScenarioBuilderModal: React.FC<ScenarioBuilderModalProps> = ({
 
   const handleSave = () => {
     const trimmed =
-      saveName.trim() || `${scenario.arena === 'colosseum' ? 'Colosseum' : 'Inferno'} (${scenario.placements.length} mobs)`;
+      saveName.trim() ||
+      `${scenario.arena === 'colosseum' ? 'Colosseum' : 'Inferno'} (${scenario.placements.length} mobs)`;
     onSaveScenario(trimmed, scenario);
     setSaveName('');
     onNotify(`Saved scenario "${trimmed}".`);
@@ -757,7 +838,15 @@ export const ScenarioBuilderModal: React.FC<ScenarioBuilderModalProps> = ({
             onClick={() => setTool({ mode: 'move' })}
             title="Move / Select tool (V) — drag any mob or Player to reposition, or click to select & nudge with arrows"
           >
-            <svg width="20" height="20" viewBox="0 0 16 16" fill="none" stroke="#dc8a00" strokeWidth="1.4" aria-hidden="true">
+            <svg
+              width="20"
+              height="20"
+              viewBox="0 0 16 16"
+              fill="none"
+              stroke="#dc8a00"
+              strokeWidth="1.4"
+              aria-hidden="true"
+            >
               <path d="M8 2v12M2 8h12M8 2 6 4M8 2l2 2M8 14l-2-2M8 14l2-2M2 8l2-2M2 8l2 2M14 8l-2-2M14 8l-2 2" />
             </svg>
             <span className="rl-palette-card__label" style={{ color: '#f0b14b' }}>
@@ -849,11 +938,22 @@ export const ScenarioBuilderModal: React.FC<ScenarioBuilderModalProps> = ({
             className="rl-btn rl-btn--sm"
             onClick={() => {
               setSelection(null);
+              setActivePresetId(null);
               commitChange(generateRandomScenario(scenario.arena));
             }}
           >
             Randomise Spawn
           </button>
+          {scenario.arena === 'colosseum' && (
+            <button
+              type="button"
+              className={`rl-btn rl-btn--sm${sideTab === 'presets' ? ' rl-btn--primary' : ''}`}
+              onClick={() => setSideTab((tab) => (tab === 'presets' ? 'inspector' : 'presets'))}
+              title="Browse curated Fortis Colosseum hard-spawn presets (Double South, Wave 10-11, Pillar Stacks, Red Flag)"
+            >
+              Presets ({COLOSSEUM_SPAWN_PRESETS.length})
+            </button>
+          )}
           {canLoadCurrentFight && (
             <button type="button" className="rl-btn rl-btn--sm" onClick={onLoadCurrentFight}>
               Load Live Fight
@@ -878,14 +978,38 @@ export const ScenarioBuilderModal: React.FC<ScenarioBuilderModalProps> = ({
           </label>
 
           {scenario.arena === 'colosseum' && (
-            <label className="rl-check-row" title="Minotaurs path around pillars (Red Flag modifier)">
-              <input
-                type="checkbox"
-                checked={Boolean(scenario.redFlag)}
-                onChange={(e) => commitChange({ ...scenario, redFlag: e.target.checked })}
-              />
-              Red Flag
-            </label>
+            <>
+              <label className="rl-check-row" title="Minotaurs path around pillars (Red Flag modifier)">
+                <input
+                  type="checkbox"
+                  checked={Boolean(scenario.redFlag)}
+                  onChange={(e) => commitChange({ ...scenario, redFlag: e.target.checked })}
+                />
+                Red Flag
+              </label>
+
+              <label className="rl-check-row" title="Authentic T0+66 gate reinforcements">
+                <span style={{ color: '#a5a5a5' }}>T+66:</span>
+                <select
+                  aria-label="Colosseum T+66 reinforcements"
+                  className="rl-scenario-select"
+                  value={reinforcementKeyOf(scenario.reinforcements)}
+                  onChange={(e) => {
+                    const chosen = REINFORCEMENT_OPTIONS.find((opt) => opt.key === e.target.value);
+                    const { reinforcements: _old, ...rest } = scenario;
+                    commitChange(
+                      chosen && chosen.species.length > 0 ? { ...rest, reinforcements: chosen.species } : rest,
+                    );
+                  }}
+                >
+                  {REINFORCEMENT_OPTIONS.map((opt) => (
+                    <option key={opt.key} value={opt.key}>
+                      {opt.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </>
           )}
 
           {scenario.arena === 'inferno' && (
@@ -935,13 +1059,7 @@ export const ScenarioBuilderModal: React.FC<ScenarioBuilderModalProps> = ({
                 {floorCells.map((cell) => {
                   let fill = cell.checker ? '#d6d6d6' : '#c6c6c6';
                   if (showLos) {
-                    fill = cell.inLos
-                      ? cell.checker
-                        ? '#e8f5e0'
-                        : '#d7eccb'
-                      : cell.checker
-                        ? '#9c9c9c'
-                        : '#8e8e8e';
+                    fill = cell.inLos ? (cell.checker ? '#e8f5e0' : '#d7eccb') : cell.checker ? '#9c9c9c' : '#8e8e8e';
                   }
                   return (
                     <rect
@@ -1095,6 +1213,31 @@ export const ScenarioBuilderModal: React.FC<ScenarioBuilderModalProps> = ({
                           strokeWidth="1"
                         />
                       ))}
+                      {/* Delayed spawn badge (+Xt) */}
+                      {(p.spawnDelayTicks ?? 0) > 0 && (
+                        <g>
+                          <rect
+                            x={gx + 0.5}
+                            y={gy + 0.5}
+                            width={size === 1 ? 16 : 22}
+                            height={9.5}
+                            rx={1}
+                            fill="#141414"
+                            stroke="#dc8a00"
+                            strokeWidth="0.6"
+                          />
+                          <text
+                            x={gx + (size === 1 ? 8.5 : 11.5)}
+                            y={gy + 7.6}
+                            textAnchor="middle"
+                            fontSize={size === 1 ? '6' : '7'}
+                            fontWeight="700"
+                            fill="#f0b84c"
+                          >
+                            +{p.spawnDelayTicks}t
+                          </text>
+                        </g>
+                      )}
                     </g>
                   );
                 })}
@@ -1141,170 +1284,318 @@ export const ScenarioBuilderModal: React.FC<ScenarioBuilderModalProps> = ({
             </div>
           </div>
 
-          {/* Right Inspector Side */}
+          {/* Right Inspector / Presets Side */}
           <div className="rl-scenario-side">
-            <div className="rl-card">
-              <div className="rl-card__title">Scenario Info</div>
-              <p className="rl-card__muted">
-                Player: <strong style={{ color: '#fff' }}>({px}, {py})</strong>
-                <br />
-                Placed mobs: <strong style={{ color: '#fff' }}>{scenario.placements.length}</strong>
-                {showLos && (
-                  <>
-                    <br />
-                    In LoS of Player: <strong style={{ color: '#dc8a00' }}>{losCount}</strong>
-                  </>
-                )}
-                {hoverTile && (
-                  <>
-                    <br />
-                    Cursor: ({hoverTile[0]}, {hoverTile[1]})
-                  </>
-                )}
-              </p>
-            </div>
+            {scenario.arena === 'colosseum' && (
+              <div className="rl-side-tabs" role="tablist" aria-label="Scenario side view">
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={sideTab === 'inspector'}
+                  className={`rl-side-tab${sideTab === 'inspector' ? ' rl-side-tab--active' : ''}`}
+                  onClick={() => setSideTab('inspector')}
+                >
+                  Inspector
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={sideTab === 'presets'}
+                  className={`rl-side-tab${sideTab === 'presets' ? ' rl-side-tab--active' : ''}`}
+                  onClick={() => setSideTab('presets')}
+                >
+                  Hard Presets ({COLOSSEUM_SPAWN_PRESETS.length})
+                </button>
+              </div>
+            )}
 
-            {/* Selected Actor Inspector (Nudge / Cycle Orbs / Duplicate / Remove) */}
-            {selection && (
-              <div className="rl-card rl-selected-card">
-                <div className="rl-card__title">
-                  {selection.kind === 'player'
-                    ? `Selected: Player (${px}, ${py})`
-                    : selectedPlacement
-                      ? `Selected: ${scenarioNpcCatalogEntry(selectedPlacement.kind, selectedPlacement.manticoreMode).shortLabel} (${selectedPlacement.x}, ${selectedPlacement.y})`
-                      : 'Selected'}
-                </div>
-                <div className="rl-nudge-row">
-                  <span style={{ fontSize: 10, color: '#a5a5a5' }}>Nudge:</span>
-                  <button type="button" className="rl-btn rl-btn--sm" onClick={() => nudgeSelection(-1, 0)} aria-label="Nudge west">
-                    ←
-                  </button>
-                  <button type="button" className="rl-btn rl-btn--sm" onClick={() => nudgeSelection(0, 1)} aria-label="Nudge north">
-                    ↑
-                  </button>
-                  <button type="button" className="rl-btn rl-btn--sm" onClick={() => nudgeSelection(0, -1)} aria-label="Nudge south">
-                    ↓
-                  </button>
-                  <button type="button" className="rl-btn rl-btn--sm" onClick={() => nudgeSelection(1, 0)} aria-label="Nudge east">
-                    →
-                  </button>
-                </div>
-                {selectedPlacement && (
-                  <div className="rl-btn-row">
-                    {selectedPlacement.kind === 'manticore' && (
-                      <button
-                        type="button"
-                        className="rl-btn rl-btn--primary rl-btn--sm"
-                        title="Cycle Manticore orb style (R)"
-                        onClick={() => cycleManticorePlacement(selectedPlacement.id)}
-                      >
-                        Cycle Orbs
-                      </button>
-                    )}
+            {scenario.arena === 'colosseum' && sideTab === 'presets' ? (
+              <div className="rl-card rl-presets-card">
+                <div className="rl-card__title">Colosseum Hard Spawns</div>
+                <div className="rl-preset-filters">
+                  {COLOSSEUM_PRESET_CATEGORIES.map((cat) => (
                     <button
+                      key={cat.id}
                       type="button"
-                      className="rl-btn rl-btn--sm"
-                      title="Duplicate mob (D)"
-                      onClick={() => duplicatePlacement(selectedPlacement.id)}
+                      className={`rl-preset-filter-btn${presetCategory === cat.id ? ' rl-preset-filter-btn--active' : ''}`}
+                      onClick={() => setPresetCategory(cat.id)}
                     >
-                      Duplicate
+                      {cat.label}
                     </button>
-                    <button
-                      type="button"
-                      className="rl-btn rl-btn--sm"
-                      title="Remove mob (Del)"
-                      onClick={() => removePlacement(selectedPlacement.id)}
-                    >
-                      Delete
-                    </button>
+                  ))}
+                </div>
+                {activePreset && (
+                  <div className="rl-preset-tip">
+                    <strong style={{ color: '#f0b84c' }}>{activePreset.name}:</strong> {activePreset.tip}
                   </div>
                 )}
-              </div>
-            )}
-
-            {scenario.arena === 'inferno' && (
-              <div className="rl-card">
-                <div className="rl-card__title">Inferno Pillars</div>
-                {(['west', 'south', 'northEast'] as const).map((key) => {
-                  const intact = isScenarioPillarIntact('inferno', key, scenario.destroyedPillars);
-                  return (
-                    <div key={key} className="rl-field-row">
-                      <span className="rl-field-label">
-                        {key === 'west' ? 'West' : key === 'south' ? 'South' : 'North-East'}
-                      </span>
-                      <button
-                        type="button"
-                        className={`rl-btn rl-btn--sm${intact ? ' rl-btn--primary' : ''}`}
-                        onClick={() => toggleInfernoPillar(key)}
-                      >
-                        {intact ? 'Intact' : 'Down'}
-                      </button>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-
-            <div className="rl-card" style={{ flex: 1, minHeight: 0 }}>
-              <div className="rl-card__title">Placed Mobs ({scenario.placements.length})</div>
-              {scenario.placements.length === 0 ? (
-                <p className="rl-card__muted">
-                  Pick a mob above and click the grid to place it. Drag any mob or Player to reposition.
-                </p>
-              ) : (
-                <div className="rl-placed-list">
-                  {effectivePlacements.map((p) => {
-                    const entry = scenarioNpcCatalogEntry(p.kind, p.manticoreMode);
-                    const inLos = placementLosMap.get(p.id) ?? false;
-                    const isSelected = selection?.kind === 'npc' && selection.id === p.id;
+                <div className="rl-preset-list rl-preset-list--modal">
+                  {filteredPresets.map((preset) => {
+                    const isActive = preset.id === activePresetId;
                     return (
-                      <div
-                        key={p.id}
-                        className={`rl-placed-item${isSelected ? ' rl-placed-item--selected' : ''}`}
-                        style={{ borderLeftColor: entry.color }}
-                      >
+                      <div key={preset.id} className={`rl-preset-row${isActive ? ' rl-preset-row--active' : ''}`}>
                         <button
                           type="button"
-                          className="rl-placed-item__select"
-                          onClick={() => setSelection({ kind: 'npc', id: p.id })}
-                          title={`Select ${entry.label}`}
+                          className="rl-preset-row__select"
+                          onClick={() => applyPreset(preset)}
+                          title={preset.tip}
                         >
-                          <img src={`/assets/scenario-npcs/${p.kind}.png`} alt="" className="rl-placed-item__thumb" />
-                          <div className="rl-placed-item__info">
-                            <span className="rl-placed-item__name">{entry.label}</span>
-                            <span className="rl-placed-item__meta">
-                              ({p.x}, {p.y}){' '}
-                              {inLos ? <span className="rl-placed-item__los">· In LoS</span> : '· Safespotted'}
+                          <div className="rl-preset-row__head">
+                            <span className="rl-preset-row__name">{preset.shortName}</span>
+                            <span
+                              className={`rl-preset-badge rl-preset-badge--${preset.difficulty.toLowerCase().replace(/\s+/g, '-')}`}
+                            >
+                              {preset.difficulty}
                             </span>
                           </div>
+                          <div className="rl-preset-row__summary">{preset.summary}</div>
                         </button>
-                        {p.kind === 'manticore' && (
-                          <button
-                            type="button"
-                            className="rl-btn rl-btn--sm"
-                            style={{ padding: '2px 5px' }}
-                            title="Cycle Manticore orb style"
-                            aria-label="Cycle Manticore orb style"
-                            onClick={() => cycleManticorePlacement(p.id)}
-                          >
-                            ↻
-                          </button>
-                        )}
                         <button
                           type="button"
-                          className="rl-btn rl-btn--sm"
-                          style={{ padding: '2px 5px' }}
-                          onClick={() => removePlacement(p.id)}
-                          aria-label={`Remove ${entry.label}`}
+                          className="rl-btn rl-btn--primary rl-btn--sm"
+                          style={{ padding: '2px 7px', alignSelf: 'center' }}
+                          title={`Play ${preset.name}`}
+                          onClick={() => {
+                            applyPreset(preset);
+                            onPlay(preset.scenario);
+                          }}
                         >
-                          ✕
+                          ▶
                         </button>
                       </div>
                     );
                   })}
                 </div>
-              )}
-            </div>
+              </div>
+            ) : (
+              <>
+                <div className="rl-card">
+                  <div className="rl-card__title">Scenario Info</div>
+                  <p className="rl-card__muted">
+                    Player:{' '}
+                    <strong style={{ color: '#fff' }}>
+                      ({px}, {py})
+                    </strong>
+                    <br />
+                    Placed mobs: <strong style={{ color: '#fff' }}>{scenario.placements.length}</strong>
+                    {showLos && (
+                      <>
+                        <br />
+                        In LoS of Player: <strong style={{ color: '#dc8a00' }}>{losCount}</strong>
+                      </>
+                    )}
+                    {scenario.arena === 'colosseum' && (
+                      <>
+                        <br />
+                        Timing: <strong style={{ color: '#9ee09e' }}>Authentic T0 ticks</strong>
+                      </>
+                    )}
+                    {hoverTile && (
+                      <>
+                        <br />
+                        Cursor: ({hoverTile[0]}, {hoverTile[1]})
+                      </>
+                    )}
+                  </p>
+                </div>
+
+                {/* Selected Actor Inspector (Nudge / Spawn Delay / Cycle Orbs / Duplicate / Remove) */}
+                {selection && (
+                  <div className="rl-card rl-selected-card">
+                    <div className="rl-card__title">
+                      {selection.kind === 'player'
+                        ? `Selected: Player (${px}, ${py})`
+                        : selectedPlacement
+                          ? `Selected: ${scenarioNpcCatalogEntry(selectedPlacement.kind, selectedPlacement.manticoreMode).shortLabel} (${selectedPlacement.x}, ${selectedPlacement.y})`
+                          : 'Selected'}
+                    </div>
+                    <div className="rl-nudge-row">
+                      <span style={{ fontSize: 10, color: '#a5a5a5' }}>Nudge:</span>
+                      <button
+                        type="button"
+                        className="rl-btn rl-btn--sm"
+                        onClick={() => nudgeSelection(-1, 0)}
+                        aria-label="Nudge west"
+                      >
+                        ←
+                      </button>
+                      <button
+                        type="button"
+                        className="rl-btn rl-btn--sm"
+                        onClick={() => nudgeSelection(0, 1)}
+                        aria-label="Nudge north"
+                      >
+                        ↑
+                      </button>
+                      <button
+                        type="button"
+                        className="rl-btn rl-btn--sm"
+                        onClick={() => nudgeSelection(0, -1)}
+                        aria-label="Nudge south"
+                      >
+                        ↓
+                      </button>
+                      <button
+                        type="button"
+                        className="rl-btn rl-btn--sm"
+                        onClick={() => nudgeSelection(1, 0)}
+                        aria-label="Nudge east"
+                      >
+                        →
+                      </button>
+                    </div>
+                    {selectedPlacement && (
+                      <>
+                        <div className="rl-delay-row">
+                          <span style={{ fontSize: 10, color: '#a5a5a5' }}>
+                            Spawn:{' '}
+                            <strong style={{ color: '#f0b84c' }}>T+{selectedPlacement.spawnDelayTicks ?? 0}</strong>
+                          </span>
+                          <div className="rl-delay-btns">
+                            {[0, 3, 6, 66].map((ticks) => (
+                              <button
+                                key={ticks}
+                                type="button"
+                                className={`rl-btn rl-btn--sm${(selectedPlacement.spawnDelayTicks ?? 0) === ticks ? ' rl-btn--primary' : ''}`}
+                                style={{ padding: '1px 5px', fontSize: 10 }}
+                                onClick={() => updatePlacementDelay(selectedPlacement.id, ticks)}
+                                title={`Spawn at T0+${ticks} ticks`}
+                              >
+                                +{ticks}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                        <div className="rl-btn-row">
+                          {selectedPlacement.kind === 'manticore' && (
+                            <button
+                              type="button"
+                              className="rl-btn rl-btn--primary rl-btn--sm"
+                              title="Cycle Manticore orb style (R)"
+                              onClick={() => cycleManticorePlacement(selectedPlacement.id)}
+                            >
+                              Cycle Orbs
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            className="rl-btn rl-btn--sm"
+                            title="Duplicate mob (D)"
+                            onClick={() => duplicatePlacement(selectedPlacement.id)}
+                          >
+                            Duplicate
+                          </button>
+                          <button
+                            type="button"
+                            className="rl-btn rl-btn--sm"
+                            title="Remove mob (Del)"
+                            onClick={() => removePlacement(selectedPlacement.id)}
+                          >
+                            Delete
+                          </button>
+                        </div>
+                      </>
+                    )}
+                  </div>
+                )}
+
+                {scenario.arena === 'inferno' && (
+                  <div className="rl-card">
+                    <div className="rl-card__title">Inferno Pillars</div>
+                    {(['west', 'south', 'northEast'] as const).map((key) => {
+                      const intact = isScenarioPillarIntact('inferno', key, scenario.destroyedPillars);
+                      return (
+                        <div key={key} className="rl-field-row">
+                          <span className="rl-field-label">
+                            {key === 'west' ? 'West' : key === 'south' ? 'South' : 'North-East'}
+                          </span>
+                          <button
+                            type="button"
+                            className={`rl-btn rl-btn--sm${intact ? ' rl-btn--primary' : ''}`}
+                            onClick={() => toggleInfernoPillar(key)}
+                          >
+                            {intact ? 'Intact' : 'Down'}
+                          </button>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+
+                <div className="rl-card" style={{ flex: 1, minHeight: 0 }}>
+                  <div className="rl-card__title">Placed Mobs ({scenario.placements.length})</div>
+                  {scenario.placements.length === 0 ? (
+                    <p className="rl-card__muted">
+                      Pick a mob above and click the grid to place it, or open Hard Presets for instant Colosseum
+                      solves.
+                    </p>
+                  ) : (
+                    <div className="rl-placed-list">
+                      {effectivePlacements.map((p) => {
+                        const entry = scenarioNpcCatalogEntry(p.kind, p.manticoreMode);
+                        const inLos = placementLosMap.get(p.id) ?? false;
+                        const isSelected = selection?.kind === 'npc' && selection.id === p.id;
+                        const delay = p.spawnDelayTicks ?? 0;
+                        return (
+                          <div
+                            key={p.id}
+                            className={`rl-placed-item${isSelected ? ' rl-placed-item--selected' : ''}`}
+                            style={{ borderLeftColor: entry.color }}
+                          >
+                            <button
+                              type="button"
+                              className="rl-placed-item__select"
+                              onClick={() => setSelection({ kind: 'npc', id: p.id })}
+                              title={`Select ${entry.label}`}
+                            >
+                              <img
+                                src={`/assets/scenario-npcs/${p.kind}.png`}
+                                alt=""
+                                className="rl-placed-item__thumb"
+                              />
+                              <div className="rl-placed-item__info">
+                                <span className="rl-placed-item__name">{entry.label}</span>
+                                <span className="rl-placed-item__meta">
+                                  ({p.x}, {p.y}){' '}
+                                  {delay > 0 ? (
+                                    <span className="rl-placed-item__delay">· T+{delay}</span>
+                                  ) : inLos ? (
+                                    <span className="rl-placed-item__los">· In LoS</span>
+                                  ) : (
+                                    '· Safespotted'
+                                  )}
+                                </span>
+                              </div>
+                            </button>
+                            {p.kind === 'manticore' && (
+                              <button
+                                type="button"
+                                className="rl-btn rl-btn--sm"
+                                style={{ padding: '2px 5px' }}
+                                title="Cycle Manticore orb style"
+                                aria-label="Cycle Manticore orb style"
+                                onClick={() => cycleManticorePlacement(p.id)}
+                              >
+                                ↻
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              className="rl-btn rl-btn--sm"
+                              style={{ padding: '2px 5px' }}
+                              onClick={() => removePlacement(p.id)}
+                              aria-label={`Remove ${entry.label}`}
+                            >
+                              ✕
+                            </button>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              </>
+            )}
           </div>
         </div>
 

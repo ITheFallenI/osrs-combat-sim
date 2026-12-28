@@ -1,5 +1,5 @@
 import type { NpcActor } from '../../../core/actors/NpcActor';
-import type { EncounterContext, EnvironmentalDamage } from '../../../core/encounters/types';
+import type { EncounterCommandContext, EncounterContext, EnvironmentalDamage } from '../../../core/encounters/types';
 import { emitEncounterVisual } from '../../../core/events/encounterVisual';
 import { isArenaFootprintWalkable } from '../../../core/npcMovementCollision';
 import type { Coordinate } from '../../../types/simulation';
@@ -8,6 +8,7 @@ import {
   BEE_JAR_LEAD_TICKS,
   beeJarVisual,
   beesDefinition,
+  COLOSSEUM_BEE_SPAWN_TILES,
   createBeeSwarms,
   drawBeeSpawnTiles,
 } from '../modifiers/bees';
@@ -79,6 +80,8 @@ export class ColosseumWaveModifiers {
   /** Fighters given their totem; a target never receives a second one (Run A, 54/54). */
   private readonly totemTargets = new Set<string>();
   private totemCount = 0;
+  private liveOrbGeneration = 0;
+  private liveBeeGeneration = 0;
   private wave = 0;
 
   constructor(private readonly modifierState: ColosseumModifierState) {}
@@ -177,6 +180,78 @@ export class ColosseumWaveModifiers {
         projectiles: [],
         graphics: [],
       });
+    }
+  }
+
+  /**
+   * Live practice edit: synchronizes wave-stage modifier actors (Solarflare orbs, Bee swarms,
+   * Healing Totems) with the newly selected tiers without restarting the wave.
+   */
+  syncLiveModifiers(
+    ctx: Pick<EncounterCommandContext, 'tick' | 'world' | 'spawnNpc' | 'despawnNpc'>,
+    wave: number,
+    random: () => number,
+  ): void {
+    this.wave = wave;
+    const selection = this.modifierState.selection;
+
+    // 1. Solarflare orbs: spawn, swap tier, or despawn immediately.
+    const targetSolarflare = selection.solarflare;
+    const existingOrbs = ctx.world.getNpcs().filter(solarflareDefinition.isActor);
+    const orbsMatch =
+      targetSolarflare !== undefined &&
+      existingOrbs.length === WAVE_SOLARFLARE_ROUTES.length &&
+      existingOrbs.every((orb) => orb.state.tier === targetSolarflare);
+    if (!orbsMatch) {
+      for (const orb of existingOrbs) ctx.despawnNpc(orb.id);
+      this.solarflareDamage.reset();
+      if (targetSolarflare) {
+        const gen = this.liveOrbGeneration++;
+        for (const [index, corners] of WAVE_SOLARFLARE_ROUTES.entries()) {
+          ctx.spawnNpc(
+            createSolarflare({
+              id: `colosseum_w${wave}_solarflare_live${gen}_${index}`,
+              corners,
+              tier: targetSolarflare,
+              spawnTick: ctx.tick,
+              firstStepTick: ctx.tick + WAVE_SOLARFLARE_FIRST_STEP_TICKS,
+            }),
+          );
+        }
+      }
+    }
+
+    // 2. Bees!: adjust living swarm count immediately to match the selected tier.
+    const targetBees = selection.bees ?? 0;
+    this.beesDueTick = null;
+    this.beeTiles = null;
+    const existingBees = ctx.world.getNpcs().filter(beesDefinition.isActor);
+    if (existingBees.length > targetBees) {
+      for (const bee of existingBees.slice(targetBees)) ctx.despawnNpc(bee.id);
+    } else if (existingBees.length < targetBees) {
+      const needed = targetBees - existingBees.length;
+      const usedKeys = new Set(existingBees.map((b) => `${b.position[0]},${b.position[1]}`));
+      const pool = COLOSSEUM_BEE_SPAWN_TILES.filter(([x, y]) => !usedKeys.has(`${x},${y}`)).map(
+        (tile): Coordinate => [...tile],
+      );
+      const tiles: Coordinate[] = [];
+      for (let i = 0; i < needed; i++) {
+        const source = pool.length > 0 ? pool : COLOSSEUM_BEE_SPAWN_TILES.map((t): Coordinate => [...t]);
+        const pick = source.splice(Math.floor(random() * source.length), 1)[0]!;
+        tiles.push(pick);
+      }
+      const gen = this.liveBeeGeneration++;
+      for (const bee of createBeeSwarms({ tiles, tick: ctx.tick, idPrefix: `colosseum_w${wave}_bees_live${gen}` })) {
+        ctx.spawnNpc(bee);
+      }
+    }
+
+    // 3. Totemic: despawn active totems when turned off; turning on lets completeNpcBand spawn on wounded mobs.
+    if (!selection.totemic) {
+      for (const totem of ctx.world.getNpcs().filter(healingTotemDefinition.isActor)) {
+        ctx.despawnNpc(totem.id);
+      }
+      this.totemTargets.clear();
     }
   }
 

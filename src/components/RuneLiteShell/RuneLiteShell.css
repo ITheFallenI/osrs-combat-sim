@@ -620,7 +620,9 @@ html.rl-shell-active .workspace-replay-host {
   height: 10px;
   border-radius: 50%;
   background: #a5a5a5;
-  transition: transform 0.12s ease, background 0.12s ease;
+  transition:
+    transform 0.12s ease,
+    background 0.12s ease;
 }
 
 .rl-switch--on {
@@ -1325,4 +1327,176 @@ html.rl-shell-active .workspace-replay-host {
   height: 1px;
   background: #333333;
   margin: 2px 0;
+}
+
+/* ==========================================================================
+   Live Colosseum Modifier Editor Card (opaque scroll surface for LCD text)
+   ========================================================================== */
+
+.rl-live-mods-card {
+  gap: 5px;
+}
+
+.rl-live-mods-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+}
+
+.rl-live-mods-toggle {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  border: none;
+  background: transparent;
+  padding: 0;
+  color: inherit;
+  font-family: inherit;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.rl-live-mods-caret {
+  font-size: 10px;
+  color: #dc8a00;
+  width: 10px;
+  text-align: center;
+}
+
+.rl-live-mods-count {
+  font-size: 10px;
+  font-weight: 700;
+  padding: 0 5px;
+  border-radius: 8px;
+  background: #3d2e17;
+  color: #f3b856;
+}
+
+.rl-live-mods-head__right {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.rl-live-mods-badge {
+  font-size: 9px;
+  font-weight: 700;
+  text-transform: uppercase;
+  padding: 1px 5px;
+  border-radius: 2px;
+  background: #1f3d28;
+  color: #7ee08f;
+  border: 1px solid #2e603d;
+}
+
+.rl-live-doom-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 4px 6px;
+  background: #221a1a;
+  border: 1px solid #4a2a2a;
+  border-radius: 2px;
+  font-size: 11px;
+  color: #dcdcdc;
+}
+
+.rl-live-mods-list {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  max-height: 270px;
+  overflow-y: auto;
+  background: #1b1b1b;
+  padding: 2px;
+}
+
+.rl-live-mod-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  padding: 3px 5px;
+  background: #232323;
+  border: 1px solid #2f2f2f;
+  border-radius: 2px;
+}
+
+.rl-live-mod-row--active {
+  background: #2c2416;
+  border-color: #8a5e18;
+}
+
+.rl-live-mod-row__info {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  flex: 1;
+}
+
+.rl-live-mod-row__icon {
+  width: 16px;
+  height: 16px;
+  object-fit: contain;
+  flex-shrink: 0;
+}
+
+.rl-live-mod-row__name {
+  font-size: 11px;
+  font-weight: 500;
+  color: #e4e4e4;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.rl-live-mod-pills {
+  display: inline-flex;
+  gap: 2px;
+  flex-shrink: 0;
+}
+
+.rl-mod-pill {
+  border: 1px solid #3c3c3c;
+  background: #1a1a1a;
+  color: #9e9e9e;
+  font-size: 9px;
+  font-weight: 600;
+  padding: 1px 3.5px;
+  min-width: 17px;
+  border-radius: 2px;
+  cursor: pointer;
+  font-family: var(--rl-font, "Segoe UI", sans-serif);
+}
+
+.rl-mod-pill:hover:not(:disabled) {
+  border-color: #6a6a6a;
+  color: #ffffff;
+}
+
+.rl-mod-pill:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.rl-mod-pill--off-active {
+  background: #303030;
+  border-color: #505050;
+  color: #d0d0d0;
+}
+
+.rl-mod-pill--active {
+  background: #dc8a00;
+  border-color: #f0a420;
+  color: #141414;
+}
+
+.rl-live-mods-note {
+  margin: 0;
+  font-size: 10px;
+  line-height: 1.3;
+  color: #8c8c8c;
 }

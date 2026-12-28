@@ -589,7 +589,7 @@ export type EncounterCommandContext = Pick<
   EncounterContext,
   'playerPos' | 'tick' | 'world' | 'spawnNpc' | 'despawnNpc'
 > &
-  Partial<Pick<EncounterContext, 'releasePlayerMovementBind'>> & {
+  Partial<Pick<EncounterContext, 'releasePlayerMovementBind' | 'refreshEngineRules'>> & {
     /**
      * Drops everything the player has aimed at any NPC, for a command that replaces the fight with
      * actors that may reuse earlier ids (a practice phase jump): the attack in progress, the

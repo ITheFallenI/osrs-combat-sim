@@ -206,7 +206,12 @@ function earliestThrowTick(
   world: Readonly<WorldState>,
   tick: number,
 ): number {
-  const readyTick = chargeTick + MANTICORE_CHARGE_TO_THROW_TICKS;
+  // Respect the shared Colosseum add+3 spawn lockout even for pre-charged custom scenario Manticores.
+  // Normal (uncharged) Manticores have chargeTick >= spawnTick + 7, so readyTick >= spawnTick + 13 is unchanged.
+  const readyTick = Math.max(
+    chargeTick + MANTICORE_CHARGE_TO_THROW_TICKS,
+    spawnTickOf(actor) + MANTICORE_FIRST_SPOT_TICKS,
+  );
   let earliest = readyTick;
   for (const other of world.getNpcs()) {
     if (other === actor || !manticoreDefinition.isActor(other)) continue;

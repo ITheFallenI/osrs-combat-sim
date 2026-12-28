@@ -13,6 +13,7 @@ export const SOLARFLARE_TIMING: Readonly<Record<EncounterModifierTier, CornerRou
 };
 
 interface SolarflareState {
+  readonly tier: EncounterModifierTier;
   readonly route: ColosseumRouteRunner;
   readonly firstStepTick: number;
   readonly movementSpeed?: 'crawl';
@@ -51,7 +52,12 @@ export function createSolarflare(input: {
       // by targetability before rolling, so a refusal alone would still spend a slot and a draw).
       untargetable: true,
     },
-    { route, firstStepTick: input.firstStepTick, ...(input.tier < 3 ? { movementSpeed: 'crawl' as const } : {}) },
+    {
+      tier: input.tier,
+      route,
+      firstStepTick: input.firstStepTick,
+      ...(input.tier < 3 ? { movementSpeed: 'crawl' as const } : {}),
+    },
   );
 }
 
