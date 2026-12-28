@@ -1,0 +1,1328 @@
+/* ==========================================================================
+   RuneLite Window Shell & Sidebar Theme
+   Exact palette from net.runelite.client.ui.ColorScheme (BSD-2-Clause):
+     BRAND_ORANGE         #dc8a00
+     DARKER_GRAY_COLOR    #1e1e1e
+     DARK_GRAY_COLOR      #282828
+     MEDIUM_GRAY_COLOR    #4d4d4d
+     LIGHT_GRAY_COLOR     #a5a5a5
+     TEXT_COLOR           #c6c6c6
+     BORDER_COLOR         #171717
+     DARKER_GRAY_HOVER    #3c3c3c
+     DARK_GRAY_HOVER      #232323
+     SCROLL_TRACK_COLOR   #191919
+   Exact geometry from Sidebar.java & PluginPanel.java:
+     TAB_WIDTH            31px
+     TAB_HEIGHT           26px
+     SELECTION_BAR_WIDTH  3px
+     PANEL_WIDTH          225px + SCROLLBAR_WIDTH 17px = 242px
+   ========================================================================== */
+
+:root {
+  --rl-brand-orange: #dc8a00;
+  --rl-brand-orange-hover: #f09c14;
+  --rl-brand-orange-dim: rgba(220, 138, 0, 0.2);
+  --rl-darker-gray: #1e1e1e;
+  --rl-dark-gray: #282828;
+  --rl-medium-gray: #4d4d4d;
+  --rl-light-gray: #a5a5a5;
+  --rl-text: #c6c6c6;
+  --rl-border: #171717;
+  --rl-darker-gray-hover: #3c3c3c;
+  --rl-dark-gray-hover: #232323;
+  --rl-scroll-track: #191919;
+  --rl-progress-green: #37f046;
+  --rl-progress-red: #e61e1e;
+  --rl-font: "Segoe UI", "Roboto", "Helvetica Neue", Arial, sans-serif;
+}
+
+/* Outer frameless RuneLite desktop window --------------------------------- */
+.rl-window {
+  width: 100vw;
+  height: 100vh;
+  /* biome-ignore lint/suspicious/noDuplicateProperties: progressive enhancement for browsers supporting dvh */
+  height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--rl-darker-gray);
+  color: var(--rl-text);
+  font-family: var(--rl-font);
+  box-sizing: border-box;
+  border: 1px solid #121212;
+  user-select: none;
+}
+
+.rl-window--maximized {
+  border: none;
+}
+
+/* Custom RuneLite Dark Titlebar (26px) ------------------------------------ */
+.rl-titlebar {
+  height: 26px;
+  min-height: 26px;
+  background: var(--rl-darker-gray);
+  border-bottom: 1px solid var(--rl-border);
+  display: flex;
+  align-items: stretch;
+  justify-content: space-between;
+  padding-left: 6px;
+  flex-shrink: 0;
+  z-index: 200000;
+  -webkit-app-region: drag;
+  font-family: var(--rl-font);
+}
+
+.rl-titlebar__left {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.rl-titlebar__icon {
+  width: 16px;
+  height: 16px;
+  image-rendering: pixelated;
+  flex-shrink: 0;
+}
+
+.rl-titlebar__title {
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--rl-text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  letter-spacing: 0.01em;
+}
+
+.rl-titlebar--unfocused .rl-titlebar__title {
+  color: #7d7d7d;
+}
+
+.rl-titlebar__right {
+  display: flex;
+  align-items: stretch;
+  flex-shrink: 0;
+  -webkit-app-region: no-drag;
+}
+
+.rl-titlebar__toolbar {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 0 4px;
+}
+
+.rl-titlebar__tool-btn {
+  width: 23px;
+  height: 23px;
+  padding: 0;
+  border: none;
+  border-radius: 2px;
+  background: transparent;
+  color: var(--rl-light-gray);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.rl-titlebar__tool-btn:hover {
+  background: var(--rl-darker-gray-hover);
+  color: #ffffff;
+}
+
+.rl-titlebar__tool-btn--active {
+  color: var(--rl-brand-orange);
+}
+
+.rl-titlebar__tool-btn img {
+  width: 16px;
+  height: 16px;
+  image-rendering: pixelated;
+  display: block;
+}
+
+.rl-titlebar__tool-btn--flip img {
+  transform: scaleX(-1);
+}
+
+.rl-titlebar__sep {
+  width: 1px;
+  height: 14px;
+  align-self: center;
+  background: #2f2f2f;
+  margin: 0 2px;
+}
+
+/* Windows-style caption buttons matching FlatLaf RuneLite chrome ---------- */
+.rl-titlebar__win-controls {
+  display: flex;
+  align-items: stretch;
+}
+
+.rl-win-btn {
+  width: 34px;
+  height: 100%;
+  border: none;
+  padding: 0;
+  background: transparent;
+  color: var(--rl-light-gray);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.rl-win-btn:hover {
+  background: var(--rl-darker-gray-hover);
+  color: #ffffff;
+}
+
+.rl-win-btn--close:hover {
+  background: #c42b1c;
+  color: #ffffff;
+}
+
+/* Main Client + Sidebar Flex Body ----------------------------------------- */
+.rl-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: row;
+  overflow: hidden;
+  position: relative;
+}
+
+.rl-body--sidebar-left {
+  flex-direction: row-reverse;
+}
+
+.rl-client-pane {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  position: relative;
+  overflow: hidden;
+  background: #000000;
+}
+
+/* Keep Scim.GG's app-container cleanly fitted to .rl-client-pane ---------- */
+.rl-client-pane > .app-container {
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+}
+
+/* Keep ALL Scim.GG full-screen modals & overlays (including document.body portals
+   like DeathModal, VictoryModal, EncounterPicker, TutorialPicker) strictly inside
+   the RuneLite gameplay viewport, never covering the RuneLite titlebar or sidebar! */
+html.rl-shell-active .loading-screen,
+html.rl-shell-active .transition-overlay,
+html.rl-shell-active .death-modal-overlay,
+html.rl-shell-active .victory-modal-overlay,
+html.rl-shell-active .encounter-panel-overlay,
+html.rl-shell-active .picker-overlay,
+html.rl-shell-active .tp-overlay,
+html.rl-shell-active .quick-search-overlay,
+html.rl-shell-active .modifiers-modal-overlay,
+html.rl-shell-active .shortcuts-modal-overlay,
+html.rl-shell-active .credits-modal-overlay,
+html.rl-shell-active .cache-explorer-overlay,
+html.rl-shell-active .tile-marker-picker-backdrop,
+html.rl-shell-active .tile-marker-label-backdrop,
+html.rl-shell-active .workspace-replay-host {
+  inset: var(--rl-titlebar-h, 26px) var(--rl-sidebar-right, 0px) 0 var(--rl-sidebar-left, 0px);
+  width: auto;
+  height: auto;
+}
+
+.rl-window .fps-overlay {
+  top: 6px;
+  right: 8px;
+}
+
+/* RuneLite Right/Left Sidebar (Panel 242px + Tab Strip 31px) -------------- */
+.rl-sidebar {
+  display: flex;
+  flex-direction: row;
+  flex-shrink: 0;
+  height: 100%;
+  background: var(--rl-darker-gray);
+  z-index: 190000;
+}
+
+.rl-body--sidebar-left .rl-sidebar {
+  flex-direction: row-reverse;
+}
+
+.rl-plugin-panel {
+  width: 242px;
+  min-width: 242px;
+  max-width: 242px;
+  height: 100%;
+  background: var(--rl-dark-gray);
+  border-left: 1px solid var(--rl-border);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  color: var(--rl-text);
+  font-family: var(--rl-font);
+  font-size: 12px;
+  user-select: text;
+}
+
+.rl-body--sidebar-left .rl-plugin-panel {
+  border-left: none;
+  border-right: 1px solid var(--rl-border);
+}
+
+.rl-tab-strip {
+  width: 31px;
+  min-width: 31px;
+  max-width: 31px;
+  height: 100%;
+  background: var(--rl-darker-gray);
+  border-left: 1px solid var(--rl-border);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 2px 0;
+  box-sizing: border-box;
+}
+
+.rl-body--sidebar-left .rl-tab-strip {
+  border-left: none;
+  border-right: 1px solid var(--rl-border);
+}
+
+.rl-tab-strip__group {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.rl-tab-btn {
+  position: relative;
+  width: 31px;
+  height: 26px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--rl-light-gray);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.rl-tab-btn:hover {
+  background: var(--rl-darker-gray-hover);
+  color: #ffffff;
+}
+
+.rl-tab-btn--active {
+  background: var(--rl-dark-gray);
+  color: #ffffff;
+}
+
+/* Exact 3px RuneLite brand-orange selection bar (Sidebar.SELECTION_BAR_WIDTH = 3) */
+.rl-tab-btn--active::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  right: 0;
+  width: 3px;
+  background: var(--rl-brand-orange);
+}
+
+.rl-body--sidebar-left .rl-tab-btn--active::after {
+  right: auto;
+  left: 0;
+}
+
+.rl-tab-btn img,
+.rl-tab-btn svg {
+  width: 16px;
+  height: 16px;
+  display: block;
+  image-rendering: pixelated;
+}
+
+.rl-tab-btn--recording::before {
+  content: "";
+  position: absolute;
+  top: 4px;
+  left: 5px;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--rl-progress-red);
+}
+
+/* Authentic RuneLite 17px Scrollbars inside PluginPanel ------------------- */
+.rl-plugin-panel ::-webkit-scrollbar {
+  width: 17px;
+  height: 17px;
+}
+
+.rl-plugin-panel ::-webkit-scrollbar-track {
+  background: var(--rl-scroll-track);
+}
+
+.rl-plugin-panel ::-webkit-scrollbar-thumb {
+  background: var(--rl-darker-gray-hover);
+  border: 3px solid var(--rl-scroll-track);
+  border-radius: 0;
+}
+
+.rl-plugin-panel ::-webkit-scrollbar-thumb:hover {
+  background: var(--rl-medium-gray);
+}
+
+/* Shared RuneLite Panel Components ---------------------------------------- */
+.rl-panel-wrap {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  background: var(--rl-dark-gray);
+}
+
+.rl-panel-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 8px 10px;
+  background: var(--rl-dark-gray);
+  border-bottom: 1px solid var(--rl-border);
+  flex-shrink: 0;
+}
+
+.rl-panel-header__title {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: #ffffff;
+  letter-spacing: 0.01em;
+}
+
+.rl-panel-header__badge {
+  font-size: 10px;
+  padding: 1px 5px;
+  border-radius: 2px;
+  background: var(--rl-darker-gray);
+  color: var(--rl-brand-orange);
+  border: 1px solid #3a2b12;
+}
+
+.rl-panel-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.rl-subtabs {
+  display: flex;
+  background: var(--rl-darker-gray);
+  border-bottom: 1px solid var(--rl-border);
+  flex-shrink: 0;
+}
+
+.rl-subtab {
+  flex: 1;
+  border: none;
+  background: transparent;
+  color: var(--rl-light-gray);
+  padding: 7px 6px;
+  font-size: 12px;
+  font-family: var(--rl-font);
+  font-weight: 500;
+  cursor: pointer;
+  border-bottom: 2px solid transparent;
+}
+
+.rl-subtab:hover {
+  color: #ffffff;
+  background: var(--rl-dark-gray-hover);
+}
+
+.rl-subtab--active {
+  color: #ffffff;
+  background: var(--rl-dark-gray);
+  border-bottom-color: var(--rl-brand-orange);
+}
+
+.rl-card {
+  background: var(--rl-darker-gray);
+  border: 1px solid var(--rl-border);
+  border-radius: 2px;
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.rl-card__title {
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--rl-brand-orange);
+  margin: 0;
+}
+
+.rl-card__muted {
+  font-size: 11px;
+  color: var(--rl-light-gray);
+  line-height: 1.4;
+  margin: 0;
+}
+
+.rl-search-input,
+.rl-select,
+.rl-num-input {
+  width: 100%;
+  box-sizing: border-box;
+  background: var(--rl-darker-gray);
+  color: var(--rl-text);
+  border: 1px solid #353535;
+  border-radius: 2px;
+  padding: 4px 6px;
+  font-size: 12px;
+  font-family: var(--rl-font);
+  outline: none;
+}
+
+.rl-search-input:focus,
+.rl-select:focus,
+.rl-num-input:focus {
+  border-color: var(--rl-brand-orange);
+}
+
+.rl-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 5px 8px;
+  border: 1px solid #383838;
+  border-radius: 2px;
+  background: var(--rl-darker-gray);
+  color: var(--rl-text);
+  font-size: 12px;
+  font-family: var(--rl-font);
+  cursor: pointer;
+  line-height: 1.2;
+}
+
+.rl-btn:hover:not(:disabled) {
+  background: var(--rl-darker-gray-hover);
+  color: #ffffff;
+}
+
+.rl-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.rl-btn--primary {
+  background: var(--rl-brand-orange);
+  border-color: #b47100;
+  color: #141414;
+  font-weight: 600;
+}
+
+.rl-btn--primary:hover:not(:disabled) {
+  background: var(--rl-brand-orange-hover);
+  color: #000000;
+}
+
+.rl-btn--full {
+  width: 100%;
+}
+
+.rl-btn--sm {
+  padding: 3px 6px;
+  font-size: 11px;
+}
+
+.rl-btn-row {
+  display: flex;
+  gap: 4px;
+}
+
+.rl-btn-row > .rl-btn {
+  flex: 1;
+}
+
+.rl-field-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  min-height: 24px;
+}
+
+.rl-field-label {
+  font-size: 12px;
+  color: var(--rl-text);
+  white-space: nowrap;
+}
+
+.rl-check-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--rl-text);
+  cursor: pointer;
+}
+
+.rl-check-row input[type="checkbox"] {
+  accent-color: var(--rl-brand-orange);
+  margin: 0;
+  cursor: pointer;
+}
+
+/* RuneLite Switch Toggle -------------------------------------------------- */
+.rl-switch {
+  position: relative;
+  width: 30px;
+  height: 16px;
+  border-radius: 8px;
+  border: 1px solid #3c3c3c;
+  background: #333333;
+  cursor: pointer;
+  padding: 0;
+  flex-shrink: 0;
+  transition: background 0.12s ease;
+}
+
+.rl-switch::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #a5a5a5;
+  transition: transform 0.12s ease, background 0.12s ease;
+}
+
+.rl-switch--on {
+  background: var(--rl-brand-orange);
+  border-color: #b47100;
+}
+
+.rl-switch--on::after {
+  transform: translateX(14px);
+  background: #ffffff;
+}
+
+.rl-dim-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.rl-dim-row .rl-num-input {
+  width: 54px;
+  text-align: center;
+  padding: 3px 4px;
+}
+
+.rl-dim-x {
+  color: var(--rl-light-gray);
+  font-size: 11px;
+}
+
+.rl-range {
+  width: 96px;
+  accent-color: var(--rl-brand-orange);
+  cursor: pointer;
+}
+
+.rl-keybind-btn {
+  min-width: 78px;
+  padding: 3px 7px;
+  border: 1px solid #3a3a3a;
+  border-radius: 2px;
+  background: var(--rl-dark-gray);
+  color: var(--rl-text);
+  font-size: 11px;
+  font-family: var(--rl-font);
+  cursor: pointer;
+  text-align: center;
+}
+
+.rl-keybind-btn:hover {
+  border-color: var(--rl-medium-gray);
+  color: #ffffff;
+}
+
+.rl-keybind-btn--recording {
+  border-color: var(--rl-brand-orange);
+  color: var(--rl-brand-orange);
+  background: #221a0d;
+}
+
+/* Encounter Rows inside RuneLite Sidebar ---------------------------------- */
+.rl-encounter-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.rl-encounter-row {
+  background: var(--rl-darker-gray);
+  border: 1px solid var(--rl-border);
+  border-radius: 2px;
+  padding: 6px 7px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.rl-encounter-row--active {
+  border-color: var(--rl-brand-orange);
+}
+
+.rl-encounter-row__meta {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.rl-encounter-row__name {
+  font-size: 12px;
+  font-weight: 500;
+  color: #e0e0e0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.rl-encounter-row__sub {
+  font-size: 10px;
+  color: var(--rl-light-gray);
+}
+
+.rl-encounter-row__actions {
+  display: flex;
+  gap: 3px;
+  flex-shrink: 0;
+}
+
+/* Pinned RuneLite core row inside Configuration (Plugins) ----------------- */
+.rl-pinned-core-row {
+  margin-bottom: 6px;
+  border-bottom: 1px solid var(--rl-border);
+  padding-bottom: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.rl-pinned-plugin-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.rl-pinned-core-btn {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border: 1px solid var(--rl-border);
+  border-radius: 2px;
+  background: var(--rl-darker-gray);
+  color: #e8e8e8;
+  font-family: var(--rl-font);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  text-align: left;
+}
+
+.rl-pinned-core-btn:hover {
+  background: var(--rl-darker-gray-hover);
+  border-color: #3a3a3a;
+}
+
+.rl-pinned-core-icon,
+.rl-pinned-core-gear {
+  width: 16px;
+  height: 16px;
+  image-rendering: pixelated;
+  flex-shrink: 0;
+}
+
+.rl-pinned-core-label {
+  flex: 1;
+}
+
+/* Docked Scim.GG PluginsPanel & SettingsSidebar restyled as RuneLite ------ */
+.rl-panel-dock-host {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  /* Re-theme Scim.GG tokens ONLY inside the RuneLite sidebar panel */
+  --color-bg-solid: #282828;
+  --color-bg: #1e1e1e;
+  --color-surface: #1e1e1e;
+  --color-border: #171717;
+  --chrome-cap-bg: #282828;
+  --color-accent: #dc8a00;
+  --color-accent-text: #dc8a00;
+  --color-text: #c6c6c6;
+  --color-secondary: #a5a5a5;
+}
+
+.rl-panel-dock-host .plugins-overlay--docked,
+.rl-panel-dock-host .controls-overlay--docked {
+  position: static;
+  top: auto;
+  left: auto;
+  right: auto;
+  width: 100%;
+  height: 100%;
+  transform: none;
+  transition: none;
+  will-change: auto;
+  border: none;
+  background: var(--rl-dark-gray);
+  font-family: var(--rl-font);
+  z-index: auto;
+}
+
+.rl-panel-dock-host .panel-header {
+  padding: 8px 8px 8px 10px;
+  background: var(--rl-dark-gray);
+  border-bottom: 1px solid var(--rl-border);
+}
+
+.rl-panel-dock-host .panel-title {
+  font-family: var(--rl-font);
+  font-size: 13px;
+  font-weight: 600;
+  color: #ffffff;
+}
+
+.rl-panel-dock-host .plugins-content,
+.rl-panel-dock-host .controls-content {
+  padding: 6px;
+  background: var(--rl-dark-gray);
+  font-family: var(--rl-font);
+}
+
+.rl-panel-dock-host .plugin-row {
+  background: var(--rl-darker-gray);
+  border: 1px solid var(--rl-border);
+  border-radius: 2px;
+  margin-bottom: 4px;
+}
+
+.rl-panel-dock-host .plugin-row[data-expanded="true"] {
+  background: #202020;
+  border-color: #343434;
+}
+
+.rl-panel-dock-host .plugin-header {
+  padding: 5px 6px;
+  gap: 4px;
+}
+
+.rl-panel-dock-host .plugin-name {
+  font-family: var(--rl-font);
+  font-size: 12px;
+  color: var(--rl-text);
+}
+
+.rl-panel-dock-host .plugins-group-label {
+  font-family: var(--rl-font);
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--rl-brand-orange);
+  margin: 4px 2px 6px;
+}
+
+.rl-panel-dock-host .osrs-toggle {
+  border-radius: 999px;
+}
+
+.rl-panel-dock-host .osrs-toggle[aria-checked="true"],
+.rl-panel-dock-host .osrs-toggle--on {
+  background-color: var(--rl-brand-orange);
+  border-color: #b47100;
+}
+
+/* PracticePane inside RuneLite Sidebar ------------------------------------ */
+.rl-practice-host {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  --color-bg-solid: #282828;
+  --color-bg: #1e1e1e;
+  --color-surface: #1e1e1e;
+  --color-border: #171717;
+  --chrome-cap-bg: #282828;
+  --color-accent: #dc8a00;
+  --color-accent-text: #dc8a00;
+  --color-text: #c6c6c6;
+  --color-secondary: #a5a5a5;
+}
+
+.rl-practice-host .launcher-pane__head {
+  background: var(--rl-darker-gray);
+  border-bottom: 1px solid var(--rl-border);
+  padding: 4px 6px;
+}
+
+.rl-practice-host .launcher-pane__body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 6px;
+  background: var(--rl-dark-gray);
+}
+
+.rl-practice-host .practice-footer {
+  padding: 6px;
+  background: var(--rl-darker-gray);
+  border-top: 1px solid var(--rl-border);
+}
+
+/* Info Panel -------------------------------------------------------------- */
+.rl-info-hero {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 6px;
+  text-align: center;
+}
+
+.rl-info-hero img {
+  width: 56px;
+  height: 56px;
+  image-rendering: auto;
+}
+
+.rl-info-hero__title {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  color: #ffffff;
+}
+
+.rl-info-hero__sub {
+  margin: 0;
+  font-size: 11px;
+  color: var(--rl-light-gray);
+}
+
+.rl-info-links {
+  display: flex;
+  justify-content: center;
+  gap: 10px;
+  padding: 4px 0;
+}
+
+.rl-info-icon-link {
+  width: 28px;
+  height: 28px;
+  border-radius: 2px;
+  border: 1px solid #353535;
+  background: var(--rl-darker-gray);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.rl-info-icon-link:hover {
+  background: var(--rl-darker-gray-hover);
+  border-color: var(--rl-brand-orange);
+}
+
+.rl-info-icon-link img {
+  width: 16px;
+  height: 16px;
+}
+
+/* Status Toast (screenshot / profile import feedback) --------------------- */
+.rl-toast {
+  position: fixed;
+  bottom: 12px;
+  right: calc(var(--rl-sidebar-right, 0px) + 12px);
+  z-index: 210000;
+  background: rgba(30, 30, 30, 0.96);
+  border: 1px solid var(--rl-brand-orange);
+  border-radius: 2px;
+  padding: 7px 10px;
+  color: #f0f0f0;
+  font-family: var(--rl-font);
+  font-size: 12px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.65);
+  max-width: 340px;
+}
+
+.rl-toast__action {
+  border: 1px solid #444;
+  background: #282828;
+  color: var(--rl-brand-orange);
+  font-size: 11px;
+  padding: 2px 6px;
+  border-radius: 2px;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.rl-toast__action:hover {
+  background: #383838;
+}
+
+.rl-import-summary {
+  background: #171717;
+  border: 1px solid #303030;
+  border-radius: 2px;
+  padding: 6px;
+  font-size: 11px;
+  color: var(--rl-light-gray);
+  line-height: 1.45;
+}
+
+.rl-import-summary strong {
+  color: #e4e4e4;
+}
+
+.rl-import-status {
+  font-size: 11px;
+  color: var(--rl-progress-green);
+  line-height: 1.35;
+}
+
+/* ==========================================================================
+   Inventory Setups Panel (mirrors RuneLite's Inventory Setups plugin)
+   ========================================================================== */
+
+.rl-invsetup-list-row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  background: var(--rl-darker-gray);
+  border: 1px solid var(--rl-border);
+  border-left: 3px solid var(--rl-brand-orange);
+  border-radius: 2px;
+  padding: 4px 6px;
+}
+
+.rl-invsetup-list-row:hover {
+  background: var(--rl-darker-gray-hover);
+  border-color: #3a3a3a;
+}
+
+.rl-invsetup-list-row__main {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  background: transparent;
+  color: #e6e6e6;
+  font-family: var(--rl-font);
+  font-size: 12px;
+  font-weight: 500;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 0;
+  cursor: pointer;
+  text-align: left;
+}
+
+.rl-invsetup-list-row__sb {
+  width: 16px;
+  height: 16px;
+  image-rendering: pixelated;
+  flex-shrink: 0;
+}
+
+.rl-invsetup-list-row__name {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.rl-invsetup-detail-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 6px 8px;
+  background: var(--rl-dark-gray);
+  border-bottom: 1px solid var(--rl-border);
+  flex-shrink: 0;
+}
+
+.rl-invsetup-detail-head__name {
+  font-size: 13px;
+  font-weight: 600;
+  color: #ffffff;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.rl-invsetup-detail-head__actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex-shrink: 0;
+}
+
+.rl-invsetup-detail-body {
+  gap: 10px;
+}
+
+.rl-invsetup-section {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+}
+
+.rl-invsetup-section__title {
+  font-size: 12px;
+  font-weight: 500;
+  color: #cccccc;
+  text-align: center;
+}
+
+.rl-invsetup-inv-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 46px);
+  gap: 2px;
+  justify-content: center;
+}
+
+.rl-invsetup-pouch-row {
+  display: grid;
+  grid-template-columns: repeat(4, 46px);
+  gap: 2px;
+  justify-content: center;
+}
+
+.rl-invsetup-eq-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 46px);
+  gap: 2px;
+  justify-content: center;
+}
+
+.rl-invsetup-eq-spacer {
+  width: 46px;
+  height: 38px;
+}
+
+.rl-invsetup-slot {
+  position: relative;
+  width: 46px;
+  height: 38px;
+  background: #1d1d1d;
+  border: 1px solid #2b2b2b;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+
+.rl-invsetup-slot--lg {
+  width: 46px;
+  height: 38px;
+}
+
+.rl-invsetup-slot__img {
+  max-width: 36px;
+  max-height: 32px;
+  image-rendering: pixelated;
+  pointer-events: none;
+}
+
+.rl-invsetup-slot__empty {
+  max-width: 24px;
+  max-height: 24px;
+  opacity: 0.28;
+  image-rendering: pixelated;
+  pointer-events: none;
+}
+
+.rl-invsetup-slot__qty {
+  position: absolute;
+  top: 1px;
+  left: 3px;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1;
+  color: #ffff00;
+  text-shadow: 1px 1px 0 #000000;
+  pointer-events: none;
+  font-family: "RuneScape Small", "Segoe UI", sans-serif;
+}
+
+.rl-invsetup-spellbook-box {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 82px;
+  height: 38px;
+  padding: 0 10px;
+  background: #1d1d1d;
+  border: 1px solid #2b2b2b;
+  font-size: 11px;
+  color: #d4d4d4;
+}
+
+.rl-invsetup-spellbook-box img {
+  width: 24px;
+  height: 24px;
+  image-rendering: pixelated;
+}
+
+.rl-invsetup-notes {
+  width: 100%;
+  min-height: 44px;
+  padding: 6px 8px;
+  background: #1d1d1d;
+  border: 1px solid #2b2b2b;
+  border-radius: 2px;
+  font-size: 11px;
+  color: #d4d4d4;
+  white-space: pre-wrap;
+  word-break: break-word;
+  box-sizing: border-box;
+}
+
+/* ==========================================================================
+   Escape / Pause Menu Overlay (framed strictly inside RuneLite client pane)
+   ========================================================================== */
+
+.rl-esc-overlay {
+  position: fixed;
+  top: var(--rl-titlebar-h, 26px);
+  left: var(--rl-sidebar-left, 0px);
+  right: var(--rl-sidebar-right, 0px);
+  bottom: 0;
+  z-index: 9300;
+  background: rgba(10, 10, 12, 0.72);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  box-sizing: border-box;
+  font-family: var(--rl-font);
+}
+
+.rl-esc-dialog {
+  width: 276px;
+  max-width: 100%;
+  background: #232323;
+  border: 1px solid #3c3c3c;
+  border-radius: 3px;
+  overflow: hidden;
+  box-shadow: 0 12px 36px rgba(0, 0, 0, 0.75);
+}
+
+.rl-esc-head {
+  padding: 12px 14px 10px;
+  background: #1c1c1c;
+  border-bottom: 1px solid #141414;
+  text-align: center;
+}
+
+.rl-esc-head__eyebrow {
+  display: block;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  color: var(--rl-brand-orange);
+  margin-bottom: 2px;
+}
+
+.rl-esc-head__title {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  color: #ffffff;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.rl-esc-body {
+  padding: 10px 12px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.rl-esc-btn {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 7px 10px;
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.rl-esc-btn__key {
+  font-size: 10px;
+  opacity: 0.72;
+  font-weight: 600;
+}
+
+.rl-esc-btn--danger {
+  border-color: #5c2626;
+  color: #f08a8a;
+  background: #2a1818;
+}
+
+.rl-esc-btn--danger:hover {
+  background: #402020;
+  border-color: #9e3535;
+  color: #ffffff;
+}
+
+.rl-esc-sep {
+  border: none;
+  height: 1px;
+  background: #333333;
+  margin: 2px 0;
+}

@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" href="/assets/runelite/runelite_16.png" />
+    <link rel="manifest" href="/manifest.json" />
+    <link rel="apple-touch-icon" href="/icons/icon-180.png" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#1e1e1e" />
+    <meta name="color-scheme" content="dark" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="RuneLite" />
+    <meta name="format-detection" content="telephone=no" />
+    <link rel="preload" href="/fonts/RuneScape-Plain-11.ttf?v=15a18ebf3e" as="font" type="font/ttf" crossorigin />
+    <link rel="preload" href="/fonts/RuneScape-Plain-12.ttf?v=15a18ebf3e" as="font" type="font/ttf" crossorigin />
+    <link rel="preload" href="/fonts/RuneScape-Bold-12.ttf?v=15a18ebf3e" as="font" type="font/ttf" crossorigin />
+    <link rel="preload" href="/fonts/RuneScape-Quill-8.ttf?v=15a18ebf3e" as="font" type="font/ttf" crossorigin />
+    <link rel="preload" href="/fonts/RuneScape-Small.ttf?v=15a18ebf3e" as="font" type="font/ttf" crossorigin />
+    <title>RuneLite</title>
+  </head>
+  <body>
+    <noscript>This simulator needs JavaScript.</noscript>
+    <div id="root"></div>
+    <script>
+      (() => {
+        const failed = (event) => {
+          const { tagName } = event.target;
+          if (tagName && tagName !== 'SCRIPT') return;
+          if (!('serviceWorker' in navigator && navigator.serviceWorker.controller)) return;
+          setTimeout(() => {
+            const root = document.getElementById('root');
+            if (root.firstChild) return;
+            root.innerHTML =
+              '<div role="alert" style="box-sizing:border-box;min-height:100%;padding:48px 16px;background:#221c14;color:#d3c2a3;font:16px/1.5 sans-serif;text-align:center">' +
+              '<p>Scim.GG could not start from its offline copy.</p>' +
+              '<a href="/offline-reset.html" style="display:inline-block;padding:10px 24px;color:#e2cea3">Turn off offline play</a>' +
+              '<p>Your settings are kept. This needs internet.</p></div>';
+          }, 1000);
+        };
+        addEventListener('error', failed, true);
+        addEventListener('unhandledrejection', failed);
+      })();
+    </script>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

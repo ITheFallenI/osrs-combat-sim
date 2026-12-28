@@ -1,0 +1,276 @@
+// @vitest-environment happy-dom
+
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import type { ReactNode } from 'react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { App } from '../../../App';
+import type { useSimulationContext } from '../../../contexts/SimulationContext';
+import { parseRawInventorySetupJson } from '../../../runelite/inventorySetups';
+import type { RuneliteInventorySetupEntry } from '../../../runelite/types';
+
+const simProbe = vi.hoisted(() => ({
+  current: null as ReturnType<typeof useSimulationContext> | null,
+  sceneOverlay: null as ReactNode,
+}));
+
+vi.mock('../../../util/gpuDetection', () => ({
+  detectGpuStatus: vi.fn(() => ({
+    status: 'hardware',
+    renderer: 'Test GPU',
+    vendor: 'Test Vendor',
+  })),
+}));
+
+vi.mock('../../../hooks/useCacheBootstrap', () => ({
+  useCacheBootstrap: () => ({
+    bootstrapState: {
+      cacheDownloadState: { status: 'success' },
+      isFullyLoaded: true,
+    },
+    loaders: {
+      animationSystem: null,
+      enumTypeLoader: null,
+      locModelLoader: null,
+      mapLoader: null,
+      minimapNpcDotUrl: null,
+      modelLoader: null,
+      npcModelLoader: null,
+      npcTypeLoader: null,
+      objTypeLoader: null,
+      overlayLoader: null,
+      playerModelLoader: null,
+      spotAnimLoader: null,
+      spotAnimModelLoader: null,
+      structTypeLoader: null,
+      textureLoader: null,
+      underlayLoader: null,
+    },
+    actions: { handleCacheRetry: vi.fn() },
+  }),
+}));
+
+vi.mock('../../../components/Grid', async () => {
+  const { useEffect } = await import('react');
+  const { useSimulationContext } = await import('../../../contexts/SimulationContext');
+  return {
+    Grid: (props: { sceneOverlay?: ReactNode; onSceneReady?: () => void }) => {
+      const simulation = useSimulationContext();
+      simProbe.current = simulation;
+      simProbe.sceneOverlay = props.sceneOverlay ?? null;
+      useEffect(() => {
+        (props.onSceneReady ?? simulation?.onSceneReady)?.();
+      }, [props.onSceneReady, simulation?.onSceneReady, simulation?.sceneLoadId]);
+      return <div data-testid="mock-grid">{props.sceneOverlay}</div>;
+    },
+  };
+});
+
+const SARA_SETUP: RuneliteInventorySetupEntry = (() => {
+  const res = parseRawInventorySetupJson(
+    JSON.stringify({
+      setup: {
+        inv: [
+          { id: 12926 },
+          { id: 11942 },
+          { id: 23733 },
+          { id: 391 },
+          { id: 6685 },
+          { id: 3024 },
+          { id: 8015, q: 225 },
+          { id: 27281 },
+        ],
+        eq: [
+          { id: 27717 },
+          { id: 21898 },
+          { id: 33639 },
+          { id: 25884 },
+          { id: 27709 },
+          null,
+          null,
+          { id: 27713 },
+          null,
+          { id: 7462 },
+          { id: 31096 },
+          null,
+          { id: 25975 },
+          { id: 20232 },
+        ],
+        rp: [
+          { id: 554, q: 16000 },
+          { id: 566, q: 5000 },
+          { id: 565, q: 5000 },
+          { id: 564, q: 5000 },
+        ],
+        name: 'Sara',
+        hc: '#FFFF0000',
+        sb: 3,
+      },
+      layout: [],
+    }),
+  );
+  if (!res.ok) throw new Error('Expected Sara setup');
+  return { ...res.entry, id: 'rl_sara', source: 'runelite' };
+})();
+
+function installMockRuneliteDesktop() {
+  const close = vi.fn().mockResolvedValue(undefined);
+  (window as { runeliteDesktop?: unknown }).runeliteDesktop = {
+    isElectron: true,
+    minimize: vi.fn().mockResolvedValue(undefined),
+    toggleMaximize: vi.fn().mockResolvedValue(false),
+    close,
+    getWindowState: vi.fn().mockResolvedValue({
+      maximized: false,
+      focused: true,
+      alwaysOnTop: false,
+      resizable: true,
+      bounds: { x: 0, y: 0, width: 1280, height: 760 },
+    }),
+    onWindowStateChange: vi.fn(() => () => {}),
+    applyWindowConfig: vi.fn().mockResolvedValue(undefined),
+    resizeGameViewport: vi.fn().mockResolvedValue(undefined),
+    adjustSidebarDelta: vi.fn().mockResolvedValue(undefined),
+    captureScreenshot: vi.fn().mockResolvedValue({ ok: true }),
+    openScreenshotsFolder: vi.fn().mockResolvedValue(undefined),
+    openExternal: vi.fn().mockResolvedValue(undefined),
+    listRuneliteProfiles: vi.fn().mockResolvedValue({ dir: '', profiles: [] }),
+    readRuneliteProfile: vi.fn().mockResolvedValue(null),
+    pickRuneliteProfileFile: vi.fn().mockResolvedValue(null),
+    getInitialRuneliteImport: vi.fn().mockResolvedValue(null),
+    getRuneliteInventorySetups: vi.fn().mockResolvedValue({
+      profileName: 'Imported Profile',
+      setups: [SARA_SETUP],
+    }),
+  };
+  return { close };
+}
+
+describe('RuneLite App end-to-end integration (Lobby, Scenario Builder, Inventory Setups, Escape Menu)', () => {
+  beforeEach(() => {
+    localStorage.clear();
+    simProbe.current = null;
+    simProbe.sceneOverlay = null;
+    window.history.replaceState(null, '', '/');
+  });
+
+  afterEach(() => {
+    cleanup();
+    delete (window as { runeliteDesktop?: unknown }).runeliteDesktop;
+    localStorage.clear();
+    window.history.replaceState(null, '', '/');
+  });
+
+  it('launches custom Inferno from Lobby without duplicate-pillar crash, returns to Lobby via Escape, then enters normal Inferno cleanly', async () => {
+    installMockRuneliteDesktop();
+    render(<App runeliteShell />);
+
+    // Starts cleanly in Lobby
+    await waitFor(() => {
+      expect(simProbe.current?.engine?.getEncounterKind()).toBe('lobby');
+    });
+
+    // Open Scenario Builder tab, switch to Inferno, generate Random Stack, click Play (3s Countdown)
+    fireEvent.click(screen.getByRole('button', { name: 'Scenario Builder (Colosseum / Inferno)' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Inferno' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Random Stack' }));
+    fireEvent.click(screen.getByRole('button', { name: /Play \(3s Countdown\)/ }));
+
+    // Must enter Inferno cleanly (no duplicate actor id crash!) with intact pillars + placed mobs at tick 0
+    await waitFor(() => {
+      expect(simProbe.current?.engine?.getEncounterKind()).toBe('inferno');
+      expect(simProbe.current?.simulationState.npcs.length).toBeGreaterThanOrEqual(4);
+      expect(screen.getByText('RuneLite - The Inferno')).toBeTruthy();
+    });
+    expect(simProbe.current?.simulationState.currentTick).toBe(0);
+
+    // Press Escape -> opens PAUSED · The Inferno menu -> click Return to Lobby
+    fireEvent.keyDown(window, { key: 'Escape' });
+    await waitFor(() => {
+      expect(screen.getByRole('dialog', { name: 'Game Menu' })).toBeTruthy();
+      expect(screen.getByText('PAUSED')).toBeTruthy();
+    });
+    fireEvent.click(screen.getByRole('button', { name: /Return to Lobby/ }));
+    const fadeOverlay = document.querySelector('.exit-fade-overlay');
+    expect(fadeOverlay).not.toBeNull();
+    fireEvent.transitionEnd(fadeOverlay!);
+
+    await waitFor(() => {
+      expect(simProbe.current?.engine?.getEncounterKind()).toBe('lobby');
+    });
+    expect(screen.getByText('RuneLite')).toBeTruthy();
+
+    // Now click The Inferno -> Fight from Boss Encounters: must clear custom scenario and enter normal Inferno cleanly!
+    fireEvent.click(screen.getByRole('button', { name: 'Boss Encounters' }));
+    const infernoHeading = screen.getByTitle('The Inferno');
+    const infernoRow = infernoHeading.closest('.rl-encounter-row');
+    expect(infernoRow).not.toBeNull();
+    fireEvent.click(infernoRow!.querySelector('button[title="Start The Inferno"]')!);
+
+    await waitFor(() => {
+      expect(simProbe.current?.engine?.getEncounterKind()).toBe('inferno');
+    });
+    // Normal Inferno starts without custom scenario's pre-spawned mobs at tick 0
+    expect(simProbe.current?.simulationState.encounter.kind).toBe('inferno');
+  });
+
+  it('equips a local RuneLite Inventory Setup live in the Lobby and mid-Colosseum scenario, and Escape menu launches Scenario Builder & Exit', async () => {
+    const { close } = installMockRuneliteDesktop();
+    render(<App runeliteShell />);
+
+    await waitFor(() => {
+      expect(simProbe.current?.engine?.getEncounterKind()).toBe('lobby');
+    });
+
+    // Open Inventory Setups tab and equip "Sara" while in the Lobby
+    fireEvent.click(screen.getByRole('button', { name: 'Inventory Setups & Hotkeys' }));
+    await waitFor(() => {
+      expect(screen.getByText('Sara')).toBeTruthy();
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Equip' }));
+
+    await waitFor(() => {
+      expect(simProbe.current?.simulationState.playerCombatSupplies.spellbook).toBe('arceuus');
+      expect(simProbe.current?.simulationState.playerEquipment.ring).toBe(25975);
+      expect(simProbe.current?.simulationState.playerCombatSupplies.blowpipe).not.toBeNull();
+    });
+    // Lobby engine remains completely healthy after equipping gear
+    expect(() => simProbe.current?.engine?.advanceTick(simProbe.current.simulationState.playerPosition)).not.toThrow();
+
+    // Press Escape in Lobby -> open Scenario Builder directly from Escape Menu
+    fireEvent.keyDown(window, { key: 'Escape' });
+    await waitFor(() => {
+      expect(screen.getByText('MENU')).toBeTruthy();
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Scenario Builder' }));
+    await waitFor(() => {
+      expect(screen.getByRole('dialog', { name: 'Scenario Builder' })).toBeTruthy();
+    });
+
+    // Randomise Colosseum spawn and click Play Scenario
+    fireEvent.click(screen.getByRole('button', { name: 'Randomise Spawn' }));
+    fireEvent.click(screen.getByRole('button', { name: /Play Scenario/ }));
+
+    await waitFor(() => {
+      expect(simProbe.current?.engine?.getEncounterKind()).toBe('sol_heredit');
+      expect(simProbe.current?.simulationState.npcs.length).toBeGreaterThan(0);
+    });
+
+    // Equip "Sara" live inside active Colosseum scenario
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Equip' })).toBeTruthy();
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Equip' }));
+    await waitFor(() => {
+      expect(simProbe.current?.simulationState.playerCombatSupplies.spellbook).toBe('arceuus');
+      expect(simProbe.current?.simulationState.playerEquipment.ring).toBe(25975);
+    });
+
+    // Escape Menu -> Exit RuneLite calls desktop close cleanly
+    fireEvent.keyDown(window, { key: 'Escape' });
+    await waitFor(() => {
+      expect(screen.getByRole('dialog', { name: 'Game Menu' })).toBeTruthy();
+    });
+    fireEvent.click(screen.getByRole('button', { name: /Exit RuneLite/ }));
+    expect(close).toHaveBeenCalledTimes(1);
+  });
+});

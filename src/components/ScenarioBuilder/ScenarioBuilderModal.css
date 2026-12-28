@@ -1,0 +1,393 @@
+/* ==========================================================================
+   Scenario Builder Modal (los.colosim.com-inspired inside RuneLite chrome)
+   ========================================================================== */
+
+.rl-scenario-overlay {
+  position: fixed;
+  top: var(--rl-titlebar-h, 26px);
+  left: var(--rl-sidebar-left, 0px);
+  right: var(--rl-sidebar-right, 0px);
+  bottom: 0;
+  z-index: 9200;
+  background: rgba(10, 10, 12, 0.82);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 14px;
+  box-sizing: border-box;
+  font-family: var(--rl-font, "Segoe UI", sans-serif);
+}
+
+.rl-scenario-dialog {
+  width: min(940px, 100%);
+  max-height: 100%;
+  background: #232323;
+  border: 1px solid #3c3c3c;
+  border-radius: 3px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  color: #d4d4d4;
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.75);
+}
+
+.rl-scenario-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 12px;
+  background: #1e1e1e;
+  border-bottom: 1px solid #141414;
+  flex-shrink: 0;
+}
+
+.rl-scenario-head__left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.rl-scenario-head__title {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: #ffffff;
+}
+
+.rl-scenario-arena-tabs {
+  display: inline-flex;
+  background: #141414;
+  border: 1px solid #333;
+  border-radius: 2px;
+  padding: 2px;
+  gap: 2px;
+}
+
+.rl-scenario-arena-tab {
+  border: none;
+  background: transparent;
+  color: #a5a5a5;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 4px 10px;
+  border-radius: 2px;
+  cursor: pointer;
+}
+
+.rl-scenario-arena-tab:hover {
+  color: #ffffff;
+}
+
+.rl-scenario-arena-tab--active {
+  background: #dc8a00;
+  color: #141414;
+}
+
+/* Top Palette Bar (los.colosim.com style horizontal actor strip) ---------- */
+.rl-scenario-palette {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  padding: 7px 10px;
+  background: #1a1a1a;
+  border-bottom: 1px solid #141414;
+  flex-shrink: 0;
+}
+
+.rl-palette-card {
+  position: relative;
+  width: 54px;
+  height: 54px;
+  padding: 2px 3px;
+  border: 2px solid #3a3a3a;
+  border-radius: 2px;
+  background: #2b2b2b;
+  color: #e0e0e0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  cursor: pointer;
+  font-family: var(--rl-font, "Segoe UI", sans-serif);
+}
+
+.rl-palette-card__img {
+  width: 32px;
+  height: 32px;
+  object-fit: contain;
+  pointer-events: none;
+  filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.7));
+}
+
+.rl-palette-card:hover {
+  background: #333333;
+}
+
+.rl-palette-card--selected {
+  background: #322817;
+  box-shadow: 0 0 0 1px #ffffff inset;
+}
+
+.rl-palette-card__label {
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1.1;
+  white-space: nowrap;
+}
+
+.rl-palette-card__size {
+  font-size: 9px;
+  color: #9e9e9e;
+  line-height: 1;
+}
+
+.rl-palette-orbs {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.rl-orb-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  border: 1px solid rgba(0, 0, 0, 0.7);
+}
+
+.rl-orb-dot--melee {
+  background: #e62e2e;
+}
+
+.rl-orb-dot--magic {
+  background: #2f80ff;
+}
+
+.rl-orb-dot--ranged {
+  background: #2ecc40;
+}
+
+/* Controls Toolbar -------------------------------------------------------- */
+.rl-scenario-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  background: #232323;
+  border-bottom: 1px solid #141414;
+  flex-shrink: 0;
+  font-size: 11px;
+}
+
+.rl-scenario-controls__sep {
+  width: 1px;
+  height: 16px;
+  background: #3a3a3a;
+  margin: 0 2px;
+}
+
+/* Center Arena Grid Area -------------------------------------------------- */
+.rl-scenario-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  padding: 10px 14px;
+  overflow: auto;
+  background: #141414;
+}
+
+.rl-grid-stage {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  user-select: none;
+}
+
+.rl-grid-compass {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  padding: 1px 10px;
+  border-radius: 1px;
+}
+
+.rl-grid-compass--north {
+  background: #7c1818;
+  color: #ffffff;
+  margin-bottom: 2px;
+}
+
+.rl-grid-compass--south {
+  background: #222222;
+  color: #b5b5b5;
+  margin-top: 2px;
+}
+
+.rl-grid-canvas-wrap {
+  position: relative;
+  border: 2px solid #000000;
+  background: #000000;
+  cursor: crosshair;
+  line-height: 0;
+}
+
+.rl-grid-svg {
+  display: block;
+  touch-action: none;
+}
+
+.rl-grid-hint {
+  margin-top: 5px;
+  font-size: 10px;
+  color: #8f8f8f;
+  text-align: center;
+}
+
+/* Right Info Column inside Modal (compact readout & placed list) ---------- */
+.rl-scenario-side {
+  width: 232px;
+  align-self: stretch;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  overflow-y: auto;
+}
+
+.rl-selected-card {
+  border-color: #dc8a00;
+}
+
+.rl-nudge-row {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.rl-nudge-row .rl-btn {
+  padding: 2px 7px;
+  font-size: 11px;
+}
+
+.rl-placed-list {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  max-height: 240px;
+  overflow-y: auto;
+}
+
+.rl-placed-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  padding: 3px 5px;
+  background: #1e1e1e;
+  border: 1px solid #2c2c2c;
+  border-left: 3px solid #666;
+  border-radius: 2px;
+  font-size: 11px;
+}
+
+.rl-placed-item--selected {
+  background: #2e2415;
+  border-color: #dc8a00;
+}
+
+.rl-placed-item__select {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  background: transparent;
+  padding: 0;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  cursor: pointer;
+  text-align: left;
+  color: inherit;
+  font-family: inherit;
+}
+
+.rl-placed-item__thumb {
+  width: 22px;
+  height: 22px;
+  object-fit: contain;
+  flex-shrink: 0;
+  background: rgba(255, 255, 255, 0.08);
+  border-radius: 2px;
+  padding: 1px;
+}
+
+.rl-placed-item__info {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+}
+
+.rl-placed-item__name {
+  color: #e4e4e4;
+  font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.rl-placed-item__meta {
+  font-size: 10px;
+  color: #9a9a9a;
+}
+
+.rl-placed-item__los {
+  color: #f0ad4e;
+  font-weight: 600;
+}
+
+/* Footer Play Bar --------------------------------------------------------- */
+.rl-scenario-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 12px;
+  background: #1e1e1e;
+  border-top: 1px solid #141414;
+  flex-shrink: 0;
+}
+
+.rl-scenario-save-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.rl-scenario-save-row .rl-search-input {
+  width: 170px;
+}
+
+.rl-scenario-play-btn {
+  padding: 7px 16px;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.rl-scenario-import-box {
+  padding: 6px 12px;
+  background: #181818;
+  border-bottom: 1px solid #141414;
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}

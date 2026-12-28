@@ -1,0 +1,47 @@
+.encounter-badges {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* Only Beta is a status. It keeps its own ground even on a hovered or selected row. */
+.status-badge {
+  flex: none;
+  font-family: "RuneScape Plain 11", sans-serif;
+  font-size: 16px;
+  line-height: 16px;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+  /* Right padding is 1px short of the left on purpose: `letter-spacing` adds a trailing space
+     after the final glyph that belongs to no letter, so symmetric padding renders the run 1px
+     left of center. */
+  padding: 1px 4px 1px 5px;
+  color: var(--color-text-muted);
+  background: color-mix(in srgb, currentColor 10%, var(--color-surface));
+  border: 1px solid color-mix(in srgb, currentColor 28%, var(--color-surface));
+  border-radius: 2px;
+  white-space: nowrap;
+}
+
+.lessons-available {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--color-text-muted);
+  font:
+    16px / 16px "RuneScape Plain 11",
+    sans-serif;
+  letter-spacing: normal;
+}
+
+/* The unboxed label sits directly on the row's lighter hover or selection fill. */
+:is(button:hover, [aria-pressed="true"], [aria-selected="true"], .picker-contract.selected) .lessons-available {
+  color: var(--color-secondary);
+}
+
+/* Only the in-fight health bar needs a frameless mark. */
+.status-badge--compact {
+  padding: 0;
+  background: none;
+  border: none;
+}
