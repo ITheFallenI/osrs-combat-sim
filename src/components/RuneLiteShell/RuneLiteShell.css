@@ -1500,3 +1500,93 @@ html.rl-shell-active .workspace-replay-host {
   line-height: 1.3;
   color: #8c8c8c;
 }
+
+/* Debug Panel (God Mode & Aids) ------------------------------------------- */
+.rl-panel-header__badge--active {
+  background: #1f3d28;
+  color: #7ee08f;
+  border: 1px solid #2e603d;
+}
+
+.rl-godmode-btn {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  padding: 7px 9px;
+  border-radius: 2px;
+  border: 1px solid #444;
+  background: #232323;
+  color: #d6d6d6;
+  font-family: var(--rl-font);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.rl-godmode-btn:hover:not(:disabled) {
+  background: #2d2d2d;
+  border-color: #666;
+  color: #fff;
+}
+
+.rl-godmode-btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.rl-godmode-btn--on {
+  background: #1d3624;
+  border-color: #37a84f;
+  color: #b5f5c0;
+}
+
+.rl-godmode-btn--on:hover:not(:disabled) {
+  background: #23422c;
+  border-color: #46c461;
+  color: #dcffe2;
+}
+
+.rl-godmode-btn__state {
+  font-size: 10px;
+  font-weight: 700;
+  padding: 1px 6px;
+  border-radius: 2px;
+  background: #161616;
+  color: #9e9e9e;
+  border: 1px solid #383838;
+}
+
+.rl-godmode-btn--on .rl-godmode-btn__state {
+  background: #2c7a3f;
+  border-color: #46c461;
+  color: #ffffff;
+}
+
+.rl-debug-stats {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px;
+}
+
+.rl-debug-stat {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 3px 6px;
+  background: #1b1b1b;
+  border: 1px solid #2d2d2d;
+  border-radius: 2px;
+  font-size: 11px;
+  color: #a5a5a5;
+}
+
+.rl-debug-stat strong {
+  color: #e4e4e4;
+  font-weight: 600;
+}
+
+.rl-speed-row {
+  display: inline-flex;
+  gap: 3px;
+}

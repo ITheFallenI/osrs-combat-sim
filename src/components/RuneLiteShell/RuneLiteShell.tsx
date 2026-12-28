@@ -73,6 +73,19 @@ const SIDEBAR_TABS: readonly SidebarTabMeta[] = [
     renderIcon: () => <img src="/assets/runelite/watch.png" alt="" />,
   },
   {
+    id: 'debug',
+    label: 'Debug (God Mode & Aids)',
+    group: 'top',
+    renderIcon: () => (
+      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.3" aria-hidden="true">
+        <ellipse cx="8" cy="9.2" rx="3.4" ry="4.1" />
+        <path d="M6.2 5.4a1.8 1.8 0 0 1 3.6 0" />
+        <path d="M4.6 7.5H2.2M13.8 7.5h-2.4M4.6 10.5H2.2M13.8 10.5h-2.4M5.3 12.6 3.2 14M10.7 12.6 12.8 14M6.6 4.2 5 2.4M9.4 4.2 11 2.4" />
+        <path d="M8 5.4v7.9" />
+      </svg>
+    ),
+  },
+  {
     id: 'loadout',
     label: 'Inventory Setups & Hotkeys',
     group: 'top',

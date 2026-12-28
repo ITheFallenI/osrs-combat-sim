@@ -58,6 +58,7 @@ const VALID_TABS = new Set<RuneliteSidebarTabId>([
   'encounters',
   'scenario',
   'practice',
+  'debug',
   'loadout',
   'replays',
   'settings',

@@ -3,6 +3,7 @@ export type RuneliteSidebarTabId =
   | 'encounters'
   | 'scenario'
   | 'practice'
+  | 'debug'
   | 'loadout'
   | 'replays'
   | 'settings'

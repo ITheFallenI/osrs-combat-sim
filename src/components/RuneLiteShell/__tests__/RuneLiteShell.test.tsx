@@ -44,6 +44,10 @@ describe('RuneLiteShell', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Boss Encounters' }));
     expect(onToggleTab).toHaveBeenCalledWith('encounters');
 
+    // Click Debug tab
+    fireEvent.click(screen.getByRole('button', { name: 'Debug (God Mode & Aids)' }));
+    expect(onToggleTab).toHaveBeenCalledWith('debug');
+
     // Ctrl+F11 toggles sidebar visibility
     fireEvent.keyDown(window, { key: 'F11', ctrlKey: true });
     expect(onToggleSidebarVisible).toHaveBeenCalledTimes(1);

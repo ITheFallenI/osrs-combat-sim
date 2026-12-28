@@ -273,4 +273,49 @@ describe('RuneLite App end-to-end integration (Lobby, Scenario Builder, Inventor
     fireEvent.click(screen.getByRole('button', { name: /Exit RuneLite/ }));
     expect(close).toHaveBeenCalledTimes(1);
   });
+
+  it('toggles God Mode (Infinite Health) and practice aids from the dedicated Debug tab in Lobby and mid-fight', async () => {
+    installMockRuneliteDesktop();
+    render(<App runeliteShell />);
+
+    await waitFor(() => {
+      expect(simProbe.current?.engine?.getEncounterKind()).toBe('lobby');
+    });
+
+    // Open Debug tab in Lobby (defaults to Fortis Colosseum) and turn on God Mode
+    fireEvent.click(screen.getByRole('button', { name: 'Debug (God Mode & Aids)' }));
+    const godModeBtn = screen.getByRole('button', { name: /God Mode \(Infinite HP\)/ });
+    expect(godModeBtn.getAttribute('aria-pressed')).toBe('false');
+    fireEvent.click(godModeBtn);
+    await waitFor(() => {
+      expect(godModeBtn.getAttribute('aria-pressed')).toBe('true');
+    });
+
+    // Enter Fortis Colosseum: God Mode (infiniteHealth) must be active on the live engine!
+    fireEvent.click(screen.getByRole('button', { name: 'Boss Encounters' }));
+    const coloHeading = screen.getByTitle('Fortis Colosseum');
+    const coloRow = coloHeading.closest('.rl-encounter-row');
+    expect(coloRow).not.toBeNull();
+    fireEvent.click(coloRow!.querySelector('button[title="Start Fortis Colosseum"]')!);
+
+    await waitFor(() => {
+      expect(simProbe.current?.engine?.getEncounterKind()).toBe('sol_heredit');
+      expect(simProbe.current?.engine?.getState().mechanicsConfig.infiniteHealth).toBe(true);
+    });
+
+    // Switch back to Debug tab mid-fight -> toggle Infinite Prayer and All Off live
+    fireEvent.click(screen.getByRole('button', { name: 'Debug (God Mode & Aids)' }));
+    const infPrayer = screen.getByLabelText('Infinite Prayer') as HTMLInputElement;
+    expect(infPrayer.checked).toBe(false);
+    fireEvent.click(infPrayer);
+    await waitFor(() => {
+      expect(simProbe.current?.engine?.getState().mechanicsConfig.infinitePrayer).toBe(true);
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'All Off' }));
+    await waitFor(() => {
+      expect(simProbe.current?.engine?.getState().mechanicsConfig.infiniteHealth).toBe(false);
+      expect(simProbe.current?.engine?.getState().mechanicsConfig.infinitePrayer).toBe(false);
+    });
+  });
 });

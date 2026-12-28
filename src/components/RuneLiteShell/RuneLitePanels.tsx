@@ -250,6 +250,8 @@ export const PracticeSidebarPanel: React.FC<PracticeSidebarPanelProps> = ({
             <div style={{ padding: '6px', borderTop: '1px solid #171717', background: '#1e1e1e' }}>
               <LiveColosseumModifiersCard
                 mode="live"
+                defaultExpanded={false}
+                autoExpandOnLive={false}
                 modifiers={liveColosseumModifiers.modifiers}
                 doomStacks={liveColosseumModifiers.doomStacks}
                 onChange={liveColosseumModifiers.onChange}
@@ -1053,6 +1055,345 @@ export const InfoSidebarPanel: React.FC<InfoSidebarPanelProps> = ({
             Based on Scim.GG (MIT), with RuneLite UI styling &amp; icons (BSD-2-Clause) and OSRS Wiki data (CC BY-NC-SA
             3.0). Unofficial fan project, not affiliated with Jagex Ltd.
           </p>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+/* ============================================================================
+   7. Debug (God Mode, Practice Aids & Overlays) Sidebar Panel
+   ============================================================================ */
+
+const DEBUG_SPEED_PRESETS = [0.5, 1, 1.5, 2] as const;
+
+export interface DebugSidebarPanelProps {
+  readonly isLobby: boolean;
+  readonly activeDisplayName: string;
+  readonly replaying: boolean;
+  readonly simulationState: SimulationState;
+  readonly mechanicsConfig: MechanicsConfig;
+  readonly onMechanicsConfigChange: (config: MechanicsConfig) => void;
+  readonly getEncounterMechanicsConfig: (kind: string) => MechanicsConfig;
+  readonly onChangeEncounterMechanicsConfig: (kind: string, config: MechanicsConfig) => void;
+  readonly autoAdvance: boolean;
+  readonly onToggleAutoAdvance: () => void;
+  readonly speedMultiplier: number;
+  readonly onSpeedChange: (speed: number) => void;
+  readonly onRestart?: () => void;
+  readonly debugActions: readonly DebugActionInfo[];
+  readonly onExecuteEncounterCommand: (command: EncounterCommand) => void;
+  readonly showCoordinates: boolean;
+  readonly onToggleCoordinates: () => void;
+  readonly showNpcClickbox: boolean;
+  readonly onToggleNpcClickbox: () => void;
+  readonly showTickTiming: boolean;
+  readonly onToggleTickTiming: () => void;
+  readonly showFps: boolean;
+  readonly onToggleFps: () => void;
+  readonly showSoundDebug: boolean;
+  readonly onToggleSoundDebug: () => void;
+  readonly showCameraDebug: boolean;
+  readonly onToggleCameraDebug: () => void;
+  readonly showModifierKeys: boolean;
+  readonly onToggleModifierKeys: () => void;
+  readonly encounterDebugFlags: Readonly<Record<string, boolean | number>>;
+  readonly encounterDebugFlagsInfo: readonly { readonly key: string; readonly label: string }[];
+  readonly onSetEncounterDebugFlag: (key: string, value: boolean) => void;
+  readonly onOpenCacheExplorer: () => void;
+}
+
+export const DebugSidebarPanel: React.FC<DebugSidebarPanelProps> = ({
+  isLobby,
+  activeDisplayName,
+  replaying,
+  simulationState,
+  mechanicsConfig,
+  onMechanicsConfigChange,
+  getEncounterMechanicsConfig,
+  onChangeEncounterMechanicsConfig,
+  autoAdvance,
+  onToggleAutoAdvance,
+  speedMultiplier,
+  onSpeedChange,
+  onRestart,
+  debugActions,
+  onExecuteEncounterCommand,
+  showCoordinates,
+  onToggleCoordinates,
+  showNpcClickbox,
+  onToggleNpcClickbox,
+  showTickTiming,
+  onToggleTickTiming,
+  showFps,
+  onToggleFps,
+  showSoundDebug,
+  onToggleSoundDebug,
+  showCameraDebug,
+  onToggleCameraDebug,
+  showModifierKeys,
+  onToggleModifierKeys,
+  encounterDebugFlags,
+  encounterDebugFlagsInfo,
+  onSetEncounterDebugFlag,
+  onOpenCacheExplorer,
+}) => {
+  const descriptors = useMemo<readonly EncounterDescriptor[]>(() => encounterRailDescriptors(encounterRegistry), []);
+  const [lobbyTargetKind, setLobbyTargetKind] = useState<string>(() =>
+    descriptors.some((d) => d.kind === 'sol_heredit') ? 'sol_heredit' : (descriptors[0]?.kind ?? 'sol_heredit'),
+  );
+
+  const effectiveConfig = isLobby ? getEncounterMechanicsConfig(lobbyTargetKind) : mechanicsConfig;
+  const applyConfigPatch = (patch: Partial<MechanicsConfig>) => {
+    if (replaying) return;
+    const next: MechanicsConfig = { ...effectiveConfig, ...patch };
+    if (isLobby) {
+      onChangeEncounterMechanicsConfig(lobbyTargetKind, next);
+    } else {
+      onMechanicsConfigChange(next);
+    }
+  };
+
+  const godModeOn = effectiveConfig.infiniteHealth === true;
+  const infinitePrayerOn = effectiveConfig.infinitePrayer === true;
+  const infiniteSpecOn = effectiveConfig.infiniteSpecialAttack === true;
+  const infiniteRunOn = effectiveConfig.infiniteStamina === true;
+  const anyAidOn = godModeOn || infinitePrayerOn || infiniteSpecOn || infiniteRunOn;
+  const allAidsOn = godModeOn && infinitePrayerOn && infiniteSpecOn && infiniteRunOn;
+
+  const [px, py] = simulationState.playerPosition;
+
+  return (
+    <div className="rl-panel-wrap">
+      <div className="rl-panel-header">
+        <h2 className="rl-panel-header__title">Debug</h2>
+        {godModeOn && <span className="rl-panel-header__badge rl-panel-header__badge--active">God Mode</span>}
+      </div>
+      <div className="rl-panel-scroll">
+        {/* God Mode & Practice Aids */}
+        <div className="rl-card">
+          <div className="rl-card__title">God Mode &amp; Practice Aids</div>
+          {isLobby ? (
+            <div className="rl-field-row" style={{ gap: 6 }}>
+              <span className="rl-field-label" style={{ flexShrink: 0 }}>
+                Boss
+              </span>
+              <select
+                className="rl-select"
+                aria-label="Target boss for debug aids"
+                value={lobbyTargetKind}
+                onChange={(e) => setLobbyTargetKind(e.target.value)}
+              >
+                {descriptors.map((d) => (
+                  <option key={d.kind} value={d.kind}>
+                    {d.displayName}
+                  </option>
+                ))}
+              </select>
+            </div>
+          ) : (
+            <p className="rl-card__muted" style={{ color: '#c6c6c6' }}>
+              Active: <strong style={{ color: '#dc8a00' }}>{activeDisplayName}</strong>
+            </p>
+          )}
+
+          <button
+            type="button"
+            disabled={replaying}
+            aria-pressed={godModeOn}
+            className={`rl-godmode-btn${godModeOn ? ' rl-godmode-btn--on' : ''}`}
+            onClick={() => applyConfigPatch({ infiniteHealth: !godModeOn })}
+          >
+            <span>God Mode (Infinite HP)</span>
+            <span className="rl-godmode-btn__state">{godModeOn ? 'ON' : 'OFF'}</span>
+          </button>
+
+          <label className="rl-check-row">
+            <input
+              type="checkbox"
+              disabled={replaying}
+              checked={infinitePrayerOn}
+              onChange={(e) => applyConfigPatch({ infinitePrayer: e.target.checked })}
+            />
+            Infinite Prayer
+          </label>
+          <label className="rl-check-row">
+            <input
+              type="checkbox"
+              disabled={replaying}
+              checked={infiniteSpecOn}
+              onChange={(e) => applyConfigPatch({ infiniteSpecialAttack: e.target.checked })}
+            />
+            Infinite Special Attack
+          </label>
+          <label className="rl-check-row">
+            <input
+              type="checkbox"
+              disabled={replaying}
+              checked={infiniteRunOn}
+              onChange={(e) => applyConfigPatch({ infiniteStamina: e.target.checked })}
+            />
+            Infinite Run Energy
+          </label>
+
+          <div className="rl-btn-row">
+            <button
+              type="button"
+              className="rl-btn rl-btn--sm"
+              disabled={replaying || allAidsOn}
+              onClick={() =>
+                applyConfigPatch({
+                  infiniteHealth: true,
+                  infinitePrayer: true,
+                  infiniteSpecialAttack: true,
+                  infiniteStamina: true,
+                })
+              }
+            >
+              All On
+            </button>
+            <button
+              type="button"
+              className="rl-btn rl-btn--sm"
+              disabled={replaying || !anyAidOn}
+              onClick={() =>
+                applyConfigPatch({
+                  infiniteHealth: false,
+                  infinitePrayer: false,
+                  infiniteSpecialAttack: false,
+                  infiniteStamina: false,
+                })
+              }
+            >
+              All Off
+            </button>
+          </div>
+          {replaying && <p className="rl-card__muted">Exit replay mode to toggle aids.</p>}
+        </div>
+
+        {/* Live Fight Controls */}
+        {!isLobby && !replaying && (
+          <div className="rl-card">
+            <div className="rl-card__title">Live Fight</div>
+            <div className="rl-debug-stats">
+              <div className="rl-debug-stat">
+                <span>Tick</span>
+                <strong>{simulationState.currentTick}</strong>
+              </div>
+              <div className="rl-debug-stat">
+                <span>Tile</span>
+                <strong>
+                  {px}, {py}
+                </strong>
+              </div>
+              <div className="rl-debug-stat">
+                <span>HP</span>
+                <strong>
+                  {simulationState.playerHP} / {simulationState.maxHP}
+                </strong>
+              </div>
+              <div className="rl-debug-stat">
+                <span>Prayer</span>
+                <strong>
+                  {Math.floor(simulationState.prayerState.points)} / {simulationState.prayerState.maxPoints}
+                </strong>
+              </div>
+            </div>
+
+            <div className="rl-btn-row">
+              <button type="button" className="rl-btn rl-btn--sm" onClick={onToggleAutoAdvance}>
+                {autoAdvance ? 'Pause' : 'Resume'}
+              </button>
+              {onRestart && (
+                <button type="button" className="rl-btn rl-btn--primary rl-btn--sm" onClick={onRestart}>
+                  Restart (Ctrl+R)
+                </button>
+              )}
+            </div>
+
+            <div className="rl-field-row">
+              <span className="rl-field-label">Speed</span>
+              <div className="rl-speed-row">
+                {DEBUG_SPEED_PRESETS.map((s) => (
+                  <button
+                    key={s}
+                    type="button"
+                    className={`rl-btn rl-btn--sm${Math.abs(speedMultiplier - s) < 0.01 ? ' rl-btn--primary' : ''}`}
+                    style={{ padding: '2px 5px', fontSize: 10 }}
+                    onClick={() => onSpeedChange(s)}
+                  >
+                    {s}×
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {debugActions.length > 0 && (
+              <>
+                <div className="rl-card__title" style={{ marginTop: 2 }}>
+                  Encounter Triggers
+                </div>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
+                  {debugActions.map((action) => (
+                    <button
+                      key={JSON.stringify(action.command)}
+                      type="button"
+                      className="rl-btn rl-btn--sm"
+                      onClick={() => onExecuteEncounterCommand(action.command)}
+                    >
+                      {action.label}
+                    </button>
+                  ))}
+                </div>
+              </>
+            )}
+          </div>
+        )}
+
+        {/* Debug Overlays & Tools */}
+        <div className="rl-card">
+          <div className="rl-card__title">Debug Overlays</div>
+          <label className="rl-check-row">
+            <input type="checkbox" checked={showCoordinates} onChange={onToggleCoordinates} />
+            Tile Coordinates
+          </label>
+          <label className="rl-check-row">
+            <input type="checkbox" checked={showNpcClickbox} onChange={onToggleNpcClickbox} />
+            NPC Clickboxes
+          </label>
+          <label className="rl-check-row">
+            <input type="checkbox" checked={showTickTiming} onChange={onToggleTickTiming} />
+            Tick Timing Overlay
+          </label>
+          <label className="rl-check-row">
+            <input type="checkbox" checked={showFps} onChange={onToggleFps} />
+            FPS Counter
+          </label>
+          <label className="rl-check-row">
+            <input type="checkbox" checked={showSoundDebug} onChange={onToggleSoundDebug} />
+            Sound Debug
+          </label>
+          <label className="rl-check-row">
+            <input type="checkbox" checked={showCameraDebug} onChange={onToggleCameraDebug} />
+            Camera Debug
+          </label>
+          <label className="rl-check-row">
+            <input type="checkbox" checked={showModifierKeys} onChange={onToggleModifierKeys} />
+            Modifier Keys Overlay
+          </label>
+          {encounterDebugFlagsInfo.map((flag) => (
+            <label key={flag.key} className="rl-check-row">
+              <input
+                type="checkbox"
+                checked={Boolean(encounterDebugFlags[flag.key])}
+                onChange={(e) => onSetEncounterDebugFlag(flag.key, e.target.checked)}
+              />
+              {flag.label}
+            </label>
+          ))}
+          <button type="button" className="rl-btn rl-btn--full" onClick={onOpenCacheExplorer}>
+            Cache Explorer
+          </button>
         </div>
       </div>
     </div>

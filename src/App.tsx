@@ -42,6 +42,7 @@ import { RendererErrorBoundary } from './components/RendererErrorBoundary';
 import { EscapeMenuModal } from './components/RuneLiteShell/EscapeMenuModal';
 import { InventorySetupsPanel } from './components/RuneLiteShell/InventorySetupsPanel';
 import {
+  DebugSidebarPanel,
   EncountersSidebarPanel,
   InfoSidebarPanel,
   PracticeSidebarPanel,
@@ -3454,6 +3455,53 @@ function AppShell({ devHarness, runeliteShell }: { devHarness?: DevHarnessBoot; 
             onOpenLessons={trainingLauncher ? trainingLauncher.onToggle : handleOpenTutorialPicker}
             onExplore={openEncounterPicker}
             liveColosseumModifiers={liveColosseumModifiers}
+          />
+        );
+      case 'debug':
+        return (
+          <DebugSidebarPanel
+            isLobby={isLobby}
+            activeDisplayName={encounterDescriptor?.displayName ?? activeEncounterKind}
+            replaying={replay.replayMode}
+            simulationState={simulationState}
+            mechanicsConfig={activeMechanicsConfig}
+            onMechanicsConfigChange={handleMechanicsConfigChange}
+            getEncounterMechanicsConfig={getEncounterMergedMechanicsConfig}
+            onChangeEncounterMechanicsConfig={persistEncounterMechanicsConfig}
+            autoAdvance={autoAdvance}
+            onToggleAutoAdvance={() => updateSetting('autoAdvance', !autoAdvance)}
+            speedMultiplier={speedMultiplier}
+            onSpeedChange={(v) => updateSetting('speedMultiplier', v)}
+            onRestart={isLobby ? undefined : handleReset}
+            debugActions={encounterDebugActions}
+            onExecuteEncounterCommand={handleExecuteEncounterCommand}
+            showCoordinates={effectiveShowCoordinates}
+            onToggleCoordinates={() => updateLayoutSetting('showCoordinates', !effectiveShowCoordinates)}
+            showNpcClickbox={showNpcClickbox}
+            onToggleNpcClickbox={() => updateSetting('showNpcClickbox', !showNpcClickbox)}
+            showTickTiming={showTickTiming}
+            onToggleTickTiming={() => updateSetting('showTickTiming', !showTickTiming)}
+            showFps={showFps}
+            onToggleFps={() => updateSetting('showFps', !showFps)}
+            showSoundDebug={showSoundDebug}
+            onToggleSoundDebug={() => updateSetting('showSoundDebug', !showSoundDebug)}
+            showCameraDebug={showCameraDebug}
+            onToggleCameraDebug={() => updateSetting('showCameraDebug', !showCameraDebug)}
+            showModifierKeys={showModifierKeys}
+            onToggleModifierKeys={() => updateSetting('showModifierKeys', !showModifierKeys)}
+            encounterDebugFlags={encounterDebugFlags}
+            encounterDebugFlagsInfo={encounterDebugFlagInfos}
+            onSetEncounterDebugFlag={(key, value) => {
+              setEncounterDebugFlag(key, value);
+              const settingsKeyMap: Record<string, keyof typeof settings> = {
+                damageTiles: 'showDamageTiles',
+                waveTiles: 'showWaveTiles',
+                fireballDangerTiles: 'showFireballDangerTiles',
+              };
+              const settingsKey = settingsKeyMap[key];
+              if (settingsKey) updateSetting(settingsKey, value);
+            }}
+            onOpenCacheExplorer={() => setCacheExplorerOpen(true)}
           />
         );
       case 'loadout':

@@ -21,6 +21,7 @@ export interface LiveColosseumModifiersCardProps {
   readonly doomStacks?: number;
   readonly disabled?: boolean;
   readonly defaultExpanded?: boolean;
+  readonly autoExpandOnLive?: boolean;
   readonly onChange: (next: EncounterModifierSelection) => void;
   readonly onResetDoom?: () => void;
 }
@@ -31,14 +32,15 @@ export const LiveColosseumModifiersCard: React.FC<LiveColosseumModifiersCardProp
   doomStacks = 0,
   disabled = false,
   defaultExpanded = true,
+  autoExpandOnLive = true,
   onChange,
   onResetDoom,
 }) => {
   const [expanded, setExpanded] = useState(defaultExpanded);
 
   useEffect(() => {
-    if (mode === 'live') setExpanded(true);
-  }, [mode]);
+    if (mode === 'live' && autoExpandOnLive) setExpanded(true);
+  }, [mode, autoExpandOnLive]);
 
   const activeEntries = Object.entries(modifiers).filter(([, tier]) => typeof tier === 'number' && tier > 0);
   const activeCount = activeEntries.length;
