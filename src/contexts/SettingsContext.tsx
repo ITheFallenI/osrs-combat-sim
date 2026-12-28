@@ -31,6 +31,7 @@ export type SettingsGridContextValue = Pick<
   | 'showTickCounterOverhead'
   | 'smoothTerrain'
   | 'tileGrid'
+  | 'dynamicLineOfSight'
   | 'speedMultiplier'
   | 'tickCounterAbovePrayerIcon'
   | 'tickCounterColors'

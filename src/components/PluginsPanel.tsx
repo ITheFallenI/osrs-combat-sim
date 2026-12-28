@@ -27,6 +27,16 @@ import {
   swapCompactOrbs,
 } from '../types/compactOrbs';
 import {
+  DEFAULT_DYNAMIC_LOS_OPTIONS,
+  DYNAMIC_LOS_FILL_OPACITY_MAX,
+  DYNAMIC_LOS_RANGE_MAX,
+  DYNAMIC_LOS_RANGE_MIN,
+  DYNAMIC_LOS_WIDTH_MAX,
+  DYNAMIC_LOS_WIDTH_MIN,
+  DYNAMIC_LOS_WIDTH_STEP,
+  type DynamicLineOfSightOptions,
+} from '../types/dynamicLineOfSight';
+import {
   DEFAULT_ENTITY_HIDER_OPTIONS,
   ENTITY_HIDER_OPTION_LABELS,
   type EntityHiderOptions,
@@ -386,6 +396,10 @@ interface PluginsPanelProps {
   onTileGridOpacityChange: (opacity: number) => void;
   tileGridWidth: number;
   onTileGridWidthChange: (width: number) => void;
+  dynamicLineOfSightEnabled: boolean;
+  onDynamicLineOfSightToggle: () => void;
+  dynamicLineOfSight: DynamicLineOfSightOptions;
+  onDynamicLineOfSightChange: (options: DynamicLineOfSightOptions) => void;
   statusBarsEnabled: boolean;
   onStatusBarsToggle: () => void;
   statusBarsShowValues: boolean;
@@ -1336,6 +1350,10 @@ const PluginsPanelContent: React.FC<PluginsPanelProps> = ({
   onTileGridOpacityChange,
   tileGridWidth,
   onTileGridWidthChange,
+  dynamicLineOfSightEnabled,
+  onDynamicLineOfSightToggle,
+  dynamicLineOfSight,
+  onDynamicLineOfSightChange,
   statusBarsEnabled,
   onStatusBarsToggle,
   statusBarsShowValues,
@@ -2309,6 +2327,258 @@ const PluginsPanelContent: React.FC<PluginsPanelProps> = ({
                   checked={dpsOverlayShowDetails}
                   onChange={() => onDpsOverlayShowDetailsToggle()}
                 />
+              </SettingRow>
+            </PluginRow>
+
+            <PluginRow
+              label="Dynamic Line of Sight"
+              pluginKey="dynamicLineOfSight"
+              isOn={dynamicLineOfSightEnabled}
+              onToggle={onDynamicLineOfSightToggle}
+              expanded={expandedPlugins.dynamicLineOfSight}
+              onToggleExpand={() => toggleExpand('dynamicLineOfSight')}
+            >
+              <SettingRow
+                isModified={dynamicLineOfSight.showPlayerLos !== DEFAULT_DYNAMIC_LOS_OPTIONS.showPlayerLos}
+                onReset={() =>
+                  onDynamicLineOfSightChange({
+                    ...dynamicLineOfSight,
+                    showPlayerLos: DEFAULT_DYNAMIC_LOS_OPTIONS.showPlayerLos,
+                  })
+                }
+                searchId={pluginSearchId('dynamicLineOfSight', 'Player LoS')}
+              >
+                <OsrsCheckbox
+                  label="Player LoS (weapon + Myopia)"
+                  checked={dynamicLineOfSight.showPlayerLos}
+                  onChange={() =>
+                    onDynamicLineOfSightChange({
+                      ...dynamicLineOfSight,
+                      showPlayerLos: !dynamicLineOfSight.showPlayerLos,
+                    })
+                  }
+                />
+              </SettingRow>
+
+              <SettingRow
+                isModified={dynamicLineOfSight.showHoverNpcLos !== DEFAULT_DYNAMIC_LOS_OPTIONS.showHoverNpcLos}
+                onReset={() =>
+                  onDynamicLineOfSightChange({
+                    ...dynamicLineOfSight,
+                    showHoverNpcLos: DEFAULT_DYNAMIC_LOS_OPTIONS.showHoverNpcLos,
+                  })
+                }
+                searchId={pluginSearchId('dynamicLineOfSight', 'Hovered NPC LoS')}
+              >
+                <OsrsCheckbox
+                  label="Hovered NPC LoS"
+                  checked={dynamicLineOfSight.showHoverNpcLos}
+                  onChange={() =>
+                    onDynamicLineOfSightChange({
+                      ...dynamicLineOfSight,
+                      showHoverNpcLos: !dynamicLineOfSight.showHoverNpcLos,
+                    })
+                  }
+                />
+              </SettingRow>
+
+              <SettingRow
+                isModified={dynamicLineOfSight.showHoverTileLos !== DEFAULT_DYNAMIC_LOS_OPTIONS.showHoverTileLos}
+                onReset={() =>
+                  onDynamicLineOfSightChange({
+                    ...dynamicLineOfSight,
+                    showHoverTileLos: DEFAULT_DYNAMIC_LOS_OPTIONS.showHoverTileLos,
+                  })
+                }
+                searchId={pluginSearchId('dynamicLineOfSight', 'Hovered Tile LoS')}
+              >
+                <OsrsCheckbox
+                  label="Hovered Tile LoS"
+                  checked={dynamicLineOfSight.showHoverTileLos}
+                  onChange={() =>
+                    onDynamicLineOfSightChange({
+                      ...dynamicLineOfSight,
+                      showHoverTileLos: !dynamicLineOfSight.showHoverTileLos,
+                    })
+                  }
+                />
+              </SettingRow>
+
+              <SettingRow
+                isModified={dynamicLineOfSight.showNpcLos !== DEFAULT_DYNAMIC_LOS_OPTIONS.showNpcLos}
+                onReset={() =>
+                  onDynamicLineOfSightChange({
+                    ...dynamicLineOfSight,
+                    showNpcLos: DEFAULT_DYNAMIC_LOS_OPTIONS.showNpcLos,
+                  })
+                }
+                searchId={pluginSearchId('dynamicLineOfSight', 'All Ranged NPCs')}
+              >
+                <OsrsCheckbox
+                  label="All Ranged / Magic NPCs LoS"
+                  checked={dynamicLineOfSight.showNpcLos}
+                  onChange={() =>
+                    onDynamicLineOfSightChange({
+                      ...dynamicLineOfSight,
+                      showNpcLos: !dynamicLineOfSight.showNpcLos,
+                    })
+                  }
+                />
+              </SettingRow>
+
+              <SettingRow
+                isModified={dynamicLineOfSight.rangeOverride !== DEFAULT_DYNAMIC_LOS_OPTIONS.rangeOverride}
+                onReset={() =>
+                  onDynamicLineOfSightChange({
+                    ...dynamicLineOfSight,
+                    rangeOverride: DEFAULT_DYNAMIC_LOS_OPTIONS.rangeOverride,
+                  })
+                }
+                searchId={pluginSearchId('dynamicLineOfSight', 'Range Override')}
+              >
+                <div className="plugin-setting-row">
+                  <span className="plugin-setting-label">
+                    Range ({dynamicLineOfSight.rangeOverride === 0 ? 'Auto' : `${dynamicLineOfSight.rangeOverride}t`}):
+                  </span>
+                  <OsrsNumberInput
+                    min={DYNAMIC_LOS_RANGE_MIN}
+                    max={DYNAMIC_LOS_RANGE_MAX}
+                    step={1}
+                    value={dynamicLineOfSight.rangeOverride}
+                    onMouseDown={blockNonLeftClick}
+                    onChange={(e) => {
+                      const val = parseInt(e.target.value, 10);
+                      if (!Number.isNaN(val) && val >= DYNAMIC_LOS_RANGE_MIN && val <= DYNAMIC_LOS_RANGE_MAX) {
+                        onDynamicLineOfSightChange({ ...dynamicLineOfSight, rangeOverride: val });
+                      }
+                    }}
+                  />
+                </div>
+              </SettingRow>
+
+              <SettingRow
+                isModified={dynamicLineOfSight.playerColor.toLowerCase() !== DEFAULT_DYNAMIC_LOS_OPTIONS.playerColor}
+                onReset={() =>
+                  onDynamicLineOfSightChange({
+                    ...dynamicLineOfSight,
+                    playerColor: DEFAULT_DYNAMIC_LOS_OPTIONS.playerColor,
+                  })
+                }
+                searchId={pluginSearchId('dynamicLineOfSight', 'Player Color')}
+              >
+                <div className="plugin-setting-row">
+                  <span className="plugin-setting-label">Player color:</span>
+                  <TileIndicatorColorInput
+                    color={dynamicLineOfSight.playerColor}
+                    onCommit={(color) =>
+                      onDynamicLineOfSightChange({ ...dynamicLineOfSight, playerColor: color.toLowerCase() })
+                    }
+                    onMouseDown={blockNonLeftClick}
+                  />
+                </div>
+              </SettingRow>
+
+              <SettingRow
+                isModified={dynamicLineOfSight.hoverColor.toLowerCase() !== DEFAULT_DYNAMIC_LOS_OPTIONS.hoverColor}
+                onReset={() =>
+                  onDynamicLineOfSightChange({
+                    ...dynamicLineOfSight,
+                    hoverColor: DEFAULT_DYNAMIC_LOS_OPTIONS.hoverColor,
+                  })
+                }
+                searchId={pluginSearchId('dynamicLineOfSight', 'Hover Color')}
+              >
+                <div className="plugin-setting-row">
+                  <span className="plugin-setting-label">Hover tile color:</span>
+                  <TileIndicatorColorInput
+                    color={dynamicLineOfSight.hoverColor}
+                    onCommit={(color) =>
+                      onDynamicLineOfSightChange({ ...dynamicLineOfSight, hoverColor: color.toLowerCase() })
+                    }
+                    onMouseDown={blockNonLeftClick}
+                  />
+                </div>
+              </SettingRow>
+
+              <SettingRow
+                isModified={dynamicLineOfSight.npcColor.toLowerCase() !== DEFAULT_DYNAMIC_LOS_OPTIONS.npcColor}
+                onReset={() =>
+                  onDynamicLineOfSightChange({
+                    ...dynamicLineOfSight,
+                    npcColor: DEFAULT_DYNAMIC_LOS_OPTIONS.npcColor,
+                  })
+                }
+                searchId={pluginSearchId('dynamicLineOfSight', 'NPC Color')}
+              >
+                <div className="plugin-setting-row">
+                  <span className="plugin-setting-label">NPC color:</span>
+                  <TileIndicatorColorInput
+                    color={dynamicLineOfSight.npcColor}
+                    onCommit={(color) =>
+                      onDynamicLineOfSightChange({ ...dynamicLineOfSight, npcColor: color.toLowerCase() })
+                    }
+                    onMouseDown={blockNonLeftClick}
+                  />
+                </div>
+              </SettingRow>
+
+              <SettingRow
+                isModified={Math.abs(dynamicLineOfSight.fillOpacity - DEFAULT_DYNAMIC_LOS_OPTIONS.fillOpacity) > 0.005}
+                onReset={() =>
+                  onDynamicLineOfSightChange({
+                    ...dynamicLineOfSight,
+                    fillOpacity: DEFAULT_DYNAMIC_LOS_OPTIONS.fillOpacity,
+                  })
+                }
+                searchId={pluginSearchId('dynamicLineOfSight', 'Fill Opacity')}
+              >
+                <div className="plugin-setting-row">
+                  <span className="plugin-setting-label">Fill opacity (%):</span>
+                  <OsrsNumberInput
+                    min={0}
+                    max={Math.round(DYNAMIC_LOS_FILL_OPACITY_MAX * 100)}
+                    value={Math.round(dynamicLineOfSight.fillOpacity * 100)}
+                    onMouseDown={blockNonLeftClick}
+                    onChange={(e) => {
+                      const val = parseInt(e.target.value, 10);
+                      if (
+                        !Number.isNaN(val) &&
+                        val >= 0 &&
+                        val <= Math.round(DYNAMIC_LOS_FILL_OPACITY_MAX * 100)
+                      ) {
+                        onDynamicLineOfSightChange({ ...dynamicLineOfSight, fillOpacity: val / 100 });
+                      }
+                    }}
+                  />
+                </div>
+              </SettingRow>
+
+              <SettingRow
+                isModified={Math.abs(dynamicLineOfSight.outlineWidth - DEFAULT_DYNAMIC_LOS_OPTIONS.outlineWidth) > 0.01}
+                onReset={() =>
+                  onDynamicLineOfSightChange({
+                    ...dynamicLineOfSight,
+                    outlineWidth: DEFAULT_DYNAMIC_LOS_OPTIONS.outlineWidth,
+                  })
+                }
+                searchId={pluginSearchId('dynamicLineOfSight', 'Outline Width')}
+              >
+                <div className="plugin-setting-row">
+                  <span className="plugin-setting-label">Outline width:</span>
+                  <OsrsNumberInput
+                    min={DYNAMIC_LOS_WIDTH_MIN}
+                    max={DYNAMIC_LOS_WIDTH_MAX}
+                    step={DYNAMIC_LOS_WIDTH_STEP}
+                    value={dynamicLineOfSight.outlineWidth}
+                    onMouseDown={blockNonLeftClick}
+                    onChange={(e) => {
+                      const val = parseFloat(e.target.value);
+                      if (!Number.isNaN(val) && val >= DYNAMIC_LOS_WIDTH_MIN && val <= DYNAMIC_LOS_WIDTH_MAX) {
+                        onDynamicLineOfSightChange({ ...dynamicLineOfSight, outlineWidth: val });
+                      }
+                    }}
+                  />
+                </div>
               </SettingRow>
             </PluginRow>
 

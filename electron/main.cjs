@@ -4,6 +4,7 @@ const fs = require('node:fs');
 const https = require('node:https');
 const path = require('node:path');
 const { app, BrowserWindow, clipboard, dialog, ipcMain, protocol, screen, shell, utilityProcess } = require('electron');
+const { createAutoUpdater } = require('./autoUpdater.cjs');
 const {
   getRuneliteDir,
   listRuneliteProfiles,
@@ -21,8 +22,8 @@ const DIST_DIR =
   !FORCE_CACHEFREE && fs.existsSync(path.join(FULL_DIST_DIR, 'index.html')) ? FULL_DIST_DIR : CACHEFREE_DIST_DIR;
 const IS_CACHEFREE_BUILD = FORCE_CACHEFREE || fs.existsSync(path.join(DIST_DIR, 'cachefree-build.json'));
 const ICON_CANDIDATES = [
-  path.resolve(DIST_DIR, 'assets', 'runelite', 'runelite_128.png'),
-  path.resolve(__dirname, '..', 'public', 'assets', 'runelite', 'runelite_128.png'),
+  path.resolve(DIST_DIR, 'assets', 'runelite', 'app_logo_128.png'),
+  path.resolve(__dirname, '..', 'public', 'assets', 'runelite', 'app_logo_128.png'),
 ];
 const ICON_PATH = ICON_CANDIDATES.find((p) => fs.existsSync(p)) ?? ICON_CANDIDATES[0];
 const STATE_FILE_NAME = 'runelite-window-state.json';
@@ -79,6 +80,7 @@ const allowedPickedPaths = new Set();
 const allowedPickedZipPaths = new Set();
 const inFlightItemIcons = new Map();
 let activeSetupWorker = null;
+let autoUpdater = null;
 
 function getRuntimeAssetsDir() {
   return path.join(app.getPath('userData'), 'runtime-assets');
@@ -770,19 +772,42 @@ function registerIpcHandlers() {
     mainWindow.loadURL(`${SCHEME}://${HOST}/`);
     return true;
   });
+
+  ipcMain.handle('rl:update:getState', () => {
+    return autoUpdater?.getState() ?? null;
+  });
+
+  ipcMain.handle('rl:update:check', async () => {
+    if (!autoUpdater) return null;
+    return await autoUpdater.checkForUpdates({ silent: false });
+  });
+
+  ipcMain.handle('rl:update:setAutoEnabled', (_event, enabled) => {
+    return autoUpdater?.setAutoUpdateEnabled(Boolean(enabled)) ?? null;
+  });
+
+  ipcMain.handle('rl:update:installAndRestart', () => {
+    return autoUpdater?.installUpdateAndRestart() ?? false;
+  });
 }
 
 // Allow hardware WebGL 2 cleanly.
 app.commandLine.appendSwitch('ignore-gpu-blocklist');
 
 app.whenReady().then(() => {
+  autoUpdater = createAutoUpdater({ app, getMainWindow: () => mainWindow });
   registerDistProtocol();
   registerIpcHandlers();
   createWindow();
+  autoUpdater.scheduleStartupCheck(4000);
 
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();
   });
+});
+
+app.on('will-quit', () => {
+  autoUpdater?.handleWillQuit();
 });
 
 app.on('window-all-closed', () => {

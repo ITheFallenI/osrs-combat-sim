@@ -31,6 +31,7 @@ import type { PlayerModelLoader } from '../../rs/model/PlayerModelLoader';
 import type { SpotAnimModelLoader } from '../../rs/model/SpotAnimModelLoader';
 import type { TextureLoader } from '../../rs/texture/TextureLoader';
 import { subscribeWatchInputGate, WATCH_INPUT_GATED_ATTR } from '../../tutorial/runtime/tutorialInputBoundary';
+import type { DynamicLineOfSightOptions } from '../../types/dynamicLineOfSight';
 import type { EntityHiderOptions } from '../../types/entityHider';
 import type { LineMarker } from '../../types/lineMarkers';
 import { DEFAULT_LINE_MARKER_WIDTH } from '../../types/lineMarkers';
@@ -225,6 +226,12 @@ interface RenderViewport3DProps {
   showCoordinates: boolean;
   /** The Tile Grid plugin's style; `null` when it is off. */
   tileGrid?: TileGridStyle | null;
+  /** The Dynamic Line of Sight plugin's options; `null` when it is off. */
+  dynamicLineOfSight?: DynamicLineOfSightOptions | null;
+  /** Armed manual spell name for Dynamic LoS range calculation. */
+  manualCastSpell?: string | null;
+  /** Returns the combat NPC actor id under the cursor (read per frame without React re-renders). */
+  getHoveredCombatNpcActorId?: () => string | null;
   encounterDebugFlags?: Record<string, boolean | number>;
   showNpcClickbox?: boolean;
   showTileMarkers?: boolean;
@@ -353,6 +360,9 @@ export const RenderViewport3D: React.FC<RenderViewport3DProps> = ({
   onTileClick,
   showCoordinates,
   tileGrid = null,
+  dynamicLineOfSight = null,
+  manualCastSpell = null,
+  getHoveredCombatNpcActorId,
   encounterDebugFlags = {},
   showNpcClickbox = false,
   showTileMarkers = true,
@@ -541,6 +551,9 @@ export const RenderViewport3D: React.FC<RenderViewport3DProps> = ({
   const engineRef = useRef(engine);
   const showCoordinatesRef = useRef(showCoordinates);
   const tileGridRef = useRef(tileGrid);
+  const dynamicLineOfSightRef = useRef(dynamicLineOfSight);
+  const manualCastSpellRef = useRef(manualCastSpell);
+  const getHoveredCombatNpcActorIdRef = useRef(getHoveredCombatNpcActorId);
   const encounterDebugFlagsRef = useRef(encounterDebugFlags);
   const showNpcClickboxRef = useRef(showNpcClickbox);
   const showTileMarkersRef = useRef(showTileMarkers);
@@ -675,6 +688,15 @@ export const RenderViewport3D: React.FC<RenderViewport3DProps> = ({
   useEffect(() => {
     tileGridRef.current = tileGrid;
   }, [tileGrid]);
+  useEffect(() => {
+    dynamicLineOfSightRef.current = dynamicLineOfSight;
+  }, [dynamicLineOfSight]);
+  useEffect(() => {
+    manualCastSpellRef.current = manualCastSpell;
+  }, [manualCastSpell]);
+  useEffect(() => {
+    getHoveredCombatNpcActorIdRef.current = getHoveredCombatNpcActorId;
+  }, [getHoveredCombatNpcActorId]);
   useEffect(() => {
     encounterDebugFlagsRef.current = encounterDebugFlags;
   }, [encounterDebugFlags]);
@@ -2080,6 +2102,8 @@ export const RenderViewport3D: React.FC<RenderViewport3DProps> = ({
           renderMode: '3d',
           showCoordinates: showCoordinatesRef.current,
           tileGrid: tileGridRef.current,
+          dynamicLineOfSight: dynamicLineOfSightRef.current,
+          manualCastSpell: manualCastSpellRef.current,
           showNpcClickbox: showNpcClickboxRef.current,
           showTileMarkers: showTileMarkersRef.current,
           showNpcHighlights: replayNpcHighlights !== undefined || showNpcHighlightsRef.current,
@@ -2114,6 +2138,10 @@ export const RenderViewport3D: React.FC<RenderViewport3DProps> = ({
               ? getTargetTileRef.current()
               : targetTileRef.current,
           hoveredNpcActorId,
+          hoveredCombatNpcActorId:
+            !sceneInputBlockedRef.current && !replayIsReplayingRef.current
+              ? (getHoveredCombatNpcActorIdRef.current?.() ?? null)
+              : null,
         },
         interpolatedTick,
         frameDeltaMs: replayPresentation ? replayDeltaMs / speedMultiplierRef.current : actorDeltaMs,

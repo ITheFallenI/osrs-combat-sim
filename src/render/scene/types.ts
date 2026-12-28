@@ -8,6 +8,7 @@ import type { LocationData, LocTypeInfoLoader, MapLoader } from '../../rs/map/Ma
 import type { NpcModelLoader } from '../../rs/model/NpcModelLoader';
 import type { PlayerAppearance, PlayerEquipment, PlayerModelLoader } from '../../rs/model/PlayerModelLoader';
 import type { SpotAnimModelLoader } from '../../rs/model/SpotAnimModelLoader';
+import type { DynamicLineOfSightOptions } from '../../types/dynamicLineOfSight';
 import type { EntityHiderOptions } from '../../types/entityHider';
 import type { LineMarker } from '../../types/lineMarkers';
 import type { SceneNpcHighlight } from '../../types/npcHighlight';
@@ -40,6 +41,10 @@ export interface SceneOptions {
   showCoordinates: boolean;
   /** The Tile Grid plugin's style; absent or `null` when it is off. Drawn in 3D only. */
   tileGrid?: TileGridStyle | null;
+  /** The Dynamic Line of Sight plugin's options; absent or `null` when it is off. */
+  dynamicLineOfSight?: DynamicLineOfSightOptions | null;
+  /** Currently armed manual spell name (if any), for Dynamic LoS range calculation. */
+  manualCastSpell?: string | null;
   showNpcClickbox: boolean;
   showTileMarkers: boolean;
   showNpcHighlights?: boolean;
@@ -81,6 +86,8 @@ export interface InteractionState {
   targetTile: Coordinate | null;
   /** The lobby statue whose option the hover text names, in the 3D view; null or absent for none. */
   hoveredNpcActorId?: string | null;
+  /** The combat NPC currently under the cursor in the 3D view (for Dynamic LoS hover inspection). */
+  hoveredCombatNpcActorId?: string | null;
 }
 
 /**

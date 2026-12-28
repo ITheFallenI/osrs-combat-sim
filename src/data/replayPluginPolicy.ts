@@ -32,6 +32,7 @@ export const REPLAY_PLUGIN_POLICY = {
   compactOrbs: 'layout',
   customMenuSwaps: 'viewer',
   dpsOverlay: 'viewer',
+  dynamicLineOfSight: 'viewer',
   entityHider: 'snapshot',
   instantInventory: 'viewer',
   inventoryTags: 'snapshot',

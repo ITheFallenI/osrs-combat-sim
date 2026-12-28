@@ -120,4 +120,78 @@ describe('RuneLiteShell', () => {
     fireEvent.keyDown(window, { key: 'Escape' });
     expect(onResume).toHaveBeenCalledTimes(1);
   });
+
+  it('shows the titlebar Update pill when a portable update is downloaded and restarts on click', async () => {
+    const installUpdateAndRestart = vi.fn().mockResolvedValue(true);
+    const onNotify = vi.fn();
+    (window as { runeliteDesktop?: unknown }).runeliteDesktop = {
+      isElectron: true,
+      platform: 'win32',
+      minimize: vi.fn(),
+      toggleMaximize: vi.fn(),
+      close: vi.fn(),
+      getWindowState: vi.fn().mockResolvedValue({
+        maximized: false,
+        focused: true,
+        alwaysOnTop: false,
+        resizable: true,
+        bounds: { x: 0, y: 0, width: 1280, height: 760 },
+      }),
+      onWindowStateChange: vi.fn(() => () => {}),
+      applyWindowConfig: vi.fn(),
+      resizeGameViewport: vi.fn(),
+      adjustForSidebarDelta: vi.fn(),
+      captureScreenshot: vi.fn(),
+      openScreenshotsFolder: vi.fn(),
+      openExternal: vi.fn(),
+      listRuneliteProfiles: vi.fn(),
+      readRuneliteProfile: vi.fn(),
+      pickRuneliteProfileFile: vi.fn(),
+      getInitialRuneliteImport: vi.fn(),
+      getRuneliteInventorySetups: vi.fn(),
+      getUpdateState: vi.fn().mockResolvedValue({
+        status: 'downloaded',
+        currentVersion: '1.2.0',
+        latestVersion: '1.2.1',
+        progress: 100,
+        releaseUrl: 'https://github.com/ITheFallenI/osrs-combat-sim/releases/tag/v1.2.1',
+        error: null,
+        autoUpdateEnabled: true,
+        isPortable: true,
+      }),
+      onUpdateStateChange: vi.fn(() => () => {}),
+      installUpdateAndRestart,
+    };
+
+    try {
+      render(
+        <RuneLiteShell
+          shellSettings={{ ...DEFAULT_RUNELITE_SHELL_SETTINGS, activeTab: null, sidebarVisible: true }}
+          onUpdateShellSettings={vi.fn()}
+          onToggleTab={vi.fn()}
+          onToggleSidebarVisible={vi.fn()}
+          onToggleLastPanel={vi.fn()}
+          encounterTitle={null}
+          hasRecording={false}
+          isReplaying={false}
+          clientPaneRef={createRef<HTMLDivElement>()}
+          renderTabContent={() => null}
+          toastMessage={null}
+          onNotify={onNotify}
+        >
+          <div>Game</div>
+        </RuneLiteShell>,
+      );
+
+      const updateBtn = await screen.findByRole('button', { name: /Update v1\.2\.1/ });
+      fireEvent.click(updateBtn);
+      expect(installUpdateAndRestart).toHaveBeenCalledTimes(1);
+      expect(onNotify).toHaveBeenCalledWith(
+        expect.stringContaining('Update v1.2.1 ready'),
+        expect.objectContaining({ label: 'Restart & Update' }),
+      );
+    } finally {
+      delete (window as { runeliteDesktop?: unknown }).runeliteDesktop;
+    }
+  });
 });

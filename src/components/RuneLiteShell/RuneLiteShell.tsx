@@ -1,6 +1,7 @@
 import type React from 'react';
-import { useCallback, useEffect, useLayoutEffect, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type {
+  ElectronUpdateState,
   ElectronWindowState,
   RuneliteShellSettings,
   RuneliteSidebarTabId,
@@ -139,6 +140,8 @@ export const RuneLiteShell: React.FC<RuneLiteShellProps> = ({
 }) => {
   const isElectron = Boolean(window.runeliteDesktop?.isElectron);
   const [winState, setWinState] = useState<ElectronWindowState | null>(null);
+  const [updateState, setUpdateState] = useState<ElectronUpdateState | null>(null);
+  const notifiedUpdateVersionRef = useRef<string | null>(null);
 
   // Sync Electron window state (maximized / focused / bounds)
   useEffect(() => {
@@ -153,6 +156,30 @@ export const RuneLiteShell: React.FC<RuneLiteShellProps> = ({
       unsubscribe();
     };
   }, []);
+
+  // Sync Electron auto-updater state and toast once when a new portable build is staged.
+  useEffect(() => {
+    const desktop = window.runeliteDesktop;
+    if (!desktop?.getUpdateState || !desktop.onUpdateStateChange) return;
+    let active = true;
+    const handleState = (next: ElectronUpdateState | null) => {
+      if (!active || !next) return;
+      setUpdateState(next);
+      if (next.status === 'downloaded' && next.latestVersion && notifiedUpdateVersionRef.current !== next.latestVersion) {
+        notifiedUpdateVersionRef.current = next.latestVersion;
+        onNotify(`Update v${next.latestVersion} ready — installs on exit.`, {
+          label: 'Restart & Update',
+          onClick: () => void desktop.installUpdateAndRestart?.(),
+        });
+      }
+    };
+    void desktop.getUpdateState().then(handleState);
+    const unsubscribe = desktop.onUpdateStateChange(handleState);
+    return () => {
+      active = false;
+      unsubscribe();
+    };
+  }, [onNotify]);
 
   const title =
     shellSettings.showEncounterInTitle && encounterTitle ? `RuneLite - ${encounterTitle}` : 'RuneLite';
@@ -261,6 +288,9 @@ export const RuneLiteShell: React.FC<RuneLiteShellProps> = ({
         sidebarVisible={shellSettings.sidebarVisible}
         sidebarSide={shellSettings.sidebarSide}
         sidebarToggleHint={shellSettings.sidebarToggleKey.display}
+        updateState={updateState}
+        onInstallUpdate={() => void window.runeliteDesktop?.installUpdateAndRestart?.()}
+        onOpenUpdateRelease={(url) => void window.runeliteDesktop?.openExternal(url)}
         onToggleAlwaysOnTop={() => onUpdateShellSettings({ gameAlwaysOnTop: !shellSettings.gameAlwaysOnTop })}
         onScreenshot={() => void handleScreenshot()}
         onToggleSidebar={onToggleSidebarVisible}

@@ -1,6 +1,6 @@
 import type { ActorFrameState, EventAudioPlayer, FrameSoundTracker } from '../../audio';
 import type { LocWithType } from '../../cache/CacheManager';
-import { GRID_SIZE, getArenaBounds, getWalkableTiles, SIMULATION_START_TICK } from '../../core/constants';
+import { GRID_SIZE, getArenaBounds, getCollisionMap, getWalkableTiles, SIMULATION_START_TICK } from '../../core/constants';
 import { getArenaTileExtent } from '../../core/encounters/mapFootprint';
 import { type EncounterGraphicCue, isActorPresentationsRemovedEvent } from '../../core/events/encounterVisual';
 import { type GameEvent, isCoreEvent } from '../../core/events/types';
@@ -9,6 +9,7 @@ import type { ReplayDisplayFrame } from '../../core/ReplayRecorder';
 import { TileKeySetCache } from '../../core/tileKeySet';
 import { PLAYER_EAT_SEQ_ID } from '../../data/weaponAnimations';
 import { getWeaponCombatVisuals } from '../../data/weaponCombatVisuals';
+import { CollisionFlag } from '../../rs/collision/CollisionFlag';
 import type { ArenaBounds } from '../../rs/collision/WalkabilityAnalyzer';
 import type { OverlayTypeLoader, UnderlayTypeLoader } from '../../rs/config/flotype/FloTypeLoader';
 import type { LocModelLoader } from '../../rs/config/loctype/LocModelLoader';
@@ -55,6 +56,11 @@ import {
 } from '../../types/pillarAdditions';
 import { hiddenSceneLocIds, NO_SCENE_DISPLAY_EDITS } from '../../types/sceneDisplayEdits';
 import { type Coordinate, type NpcSnapshot, OSRS_TICK_MS, type SimulationState } from '../../types/simulation';
+import {
+  clampDynamicLosFillOpacity,
+  clampDynamicLosWidth,
+  type DynamicLineOfSightOptions,
+} from '../../types/dynamicLineOfSight';
 import { clampTileGridWidth, type TileGridStyle } from '../../types/tileGrid';
 import type { TileIndicatorConfig, TileIndicatorStyle } from '../../types/tileIndicators';
 import { DEFAULT_TILE_INDICATOR_CONFIG } from '../../types/tileIndicators';
@@ -164,6 +170,13 @@ import {
 } from './npcPluginVisibility';
 import { SceneSurfaceHeightResolver, type SceneSurfaceTerrainSquare } from './SceneSurfaceHeightResolver';
 import { THRALL_NPC_RENDER_TYPES, THRALL_NPC_TYPE_IDS, THRALL_SPOT_ANIM_IDS } from './thrallRenderConfig';
+import {
+  buildLosRegionMeshes3D,
+  computeNpcLosMask,
+  computePlayerLosMask,
+  resolveNpcLosRange,
+  resolvePlayerDynamicLosProfile,
+} from './dynamicLineOfSight';
 import { buildTileGridMesh, tileGridMeshId } from './tileGridMesh';
 
 export interface GroundItemLoaderSource {
@@ -550,6 +563,8 @@ export class SceneCompositor {
 
   private cachedTileOutlines3DKey = '';
   private cachedTileOutlines3DCommands: RenderCommand[] = [];
+  private cachedDynamicLos3DKey = '';
+  private cachedDynamicLos3DCommands: NpcMesh3DCommand[] = [];
   /** Render ids (primary NPC under its alias) whose models the hiding plugins left out of the last frame. */
   private hiddenNpcRenderIds: ReadonlySet<string> = new Set();
   /** The hiding plugins' verdict on the last frame's NPC models; see `resolveHiddenNpcModels`. */
@@ -1916,6 +1931,8 @@ export class SceneCompositor {
     this.cachedPlayerMeshes.length = 0;
     this.cachedTileOutlines3DCommands.length = 0;
     this.cachedTileOutlines3DKey = '';
+    this.cachedDynamicLos3DCommands.length = 0;
+    this.cachedDynamicLos3DKey = '';
     this.playerAnimController = null;
     this.playerAnimationSystem = null;
     this.playerModelLoader = null;
@@ -2448,8 +2465,13 @@ export class SceneCompositor {
     if (is2D) {
       this.buildGridLines(queue, projection, viewport);
       this.buildArenaBoundary(queue, projection);
-    } else if (ctx.options.tileGrid) {
-      this.buildTileGrid3D(queue, ctx.options.tileGrid);
+    } else {
+      if (ctx.options.tileGrid) {
+        this.buildTileGrid3D(queue, ctx.options.tileGrid);
+      }
+      if (ctx.options.dynamicLineOfSight) {
+        this.buildDynamicLineOfSight3D(queue, ctx, ctx.options.dynamicLineOfSight);
+      }
     }
     this.renderPrimaryNpcDeathSpotAnim(currentTick, simulationState);
     this.renderEncounterEffectsLate(
@@ -5246,6 +5268,179 @@ export class SceneCompositor {
       this.cachedTileGrid = command ? { heights, command: { ...command, meshId, zIndex: Z_LAYERS.GRID } } : null;
     }
     if (this.cachedTileGrid) queue.commands.push(this.cachedTileGrid.command);
+  }
+
+  /**
+   * Dynamic Line of Sight plugin overlay (player weapon+Myopia LoS, hovered NPC / tile cursor LoS,
+   * and optional all-ranged-NPCs LoS), cached across frames until inputs or pillar/NPC state change.
+   */
+  private buildDynamicLineOfSight3D(
+    queue: RenderQueue,
+    ctx: RenderContext,
+    losOptions: DynamicLineOfSightOptions,
+  ): void {
+    const heights = this.terrainHeights;
+    if (!heights) return;
+    const state = ctx.simulationState;
+    const bounds = this.getTileOverlayBounds();
+    const playerTile = state.playerPosition;
+    const profile = resolvePlayerDynamicLosProfile(state, ctx.options.manualCastSpell, losOptions.rangeOverride);
+    const fillOpacity = clampDynamicLosFillOpacity(losOptions.fillOpacity);
+    const lineWidth = markerWidthWorld(clampDynamicLosWidth(losOptions.outlineWidth));
+
+    const hoveredNpcId = losOptions.showHoverNpcLos ? (ctx.interaction.hoveredCombatNpcActorId ?? null) : null;
+    const hoveredNpc = hoveredNpcId
+      ? (state.npcs.find((n) => n.id === hoveredNpcId && n.alive && !n.hidden && !n.untargetable) ?? null)
+      : null;
+    const hoveredNpcRange = hoveredNpc ? resolveNpcLosRange(hoveredNpc, 10) : null;
+    const hoveredTile =
+      losOptions.showHoverTileLos && !hoveredNpc && ctx.interaction.hoveredTile ? ctx.interaction.hoveredTile : null;
+
+    // Include living pillars so Inferno pillar collapse immediately invalidates the LoS cache.
+    const pillarSig = state.npcs
+      .filter((n) => n.npcTypeId === 7709)
+      .map((n) => `${n.id}:${n.alive ? 1 : 0}`)
+      .join(',');
+
+    const rangedNpcs = losOptions.showNpcLos
+      ? state.npcs.flatMap((npc) => {
+          const range = resolveNpcLosRange(npc, null);
+          return range !== null && range >= 2
+            ? [{ id: npc.id, x: npc.position[0], y: npc.position[1], size: npc.size, range }]
+            : [];
+        })
+      : [];
+    const rangedSig = rangedNpcs.map((n) => `${n.id}@${n.x},${n.y},${n.size},${n.range}`).join(';');
+
+    const key = [
+      this.overlayHeightKey,
+      `${bounds.minX},${bounds.minY},${bounds.maxX},${bounds.maxY}`,
+      `${playerTile[0]},${playerTile[1]}`,
+      `${profile.range},${profile.meleeReach},${profile.myopiaTier}`,
+      `${losOptions.showPlayerLos ? 1 : 0},${losOptions.showHoverNpcLos ? 1 : 0},${losOptions.showHoverTileLos ? 1 : 0},${losOptions.showNpcLos ? 1 : 0}`,
+      `${losOptions.playerColor},${losOptions.hoverColor},${losOptions.npcColor},${fillOpacity},${lineWidth}`,
+      hoveredNpc && hoveredNpcRange !== null
+        ? `hnpc:${hoveredNpc.id}@${hoveredNpc.position[0]},${hoveredNpc.position[1]},${hoveredNpc.size},${hoveredNpcRange}`
+        : 'hnpc:none',
+      hoveredTile ? `htile:${hoveredTile[0]},${hoveredTile[1]}` : 'htile:none',
+      `pil:${pillarSig}`,
+      `npcs:${rangedSig}`,
+    ].join('|');
+
+    if (key === this.cachedDynamicLos3DKey) {
+      queue.commands.push(...this.cachedDynamicLos3DCommands);
+      return;
+    }
+
+    const collisionMap = getCollisionMap();
+    const walkableTiles = getWalkableTiles();
+    const isTileDrawable = (x: number, y: number): boolean => {
+      if (walkableTiles && !walkableTiles.has(`${x},${y}`)) return false;
+      if (collisionMap) {
+        const flag = collisionMap.getFlag(x, y);
+        if (flag === -1) return false;
+        if ((flag & (CollisionFlag.OBJECT | CollisionFlag.OBJECT_PROJECTILE_BLOCKER | CollisionFlag.FLOOR_BLOCKED)) !== 0) {
+          return false;
+        }
+      }
+      return true;
+    };
+
+    const cornerHeight = this.overlayCornerHeight(bounds.minX, bounds.minY, bounds.maxX, bounds.maxY);
+    const edgeHeights = (ax: number, ay: number, bx: number, by: number) => this.overlayEdgeHeights(ax, ay, bx, by);
+    const commands: NpcMesh3DCommand[] = [];
+
+    if (losOptions.showPlayerLos) {
+      const mask = computePlayerLosMask(
+        playerTile[0],
+        playerTile[1],
+        profile.range,
+        profile.meleeReach,
+        bounds,
+        isTileDrawable,
+      );
+      commands.push(
+        ...buildLosRegionMeshes3D({
+          meshIdPrefix: 'dlos-player',
+          mask,
+          cornerHeight,
+          edgeHeights,
+          hslColor: this.hexToPackedHsl(losOptions.playerColor),
+          fillOpacity,
+          outlineOpacity: 0.85,
+          lineWidth,
+          zIndex: Z_LAYERS.GRID + 1,
+        }),
+      );
+    }
+
+    if (rangedNpcs.length > 0) {
+      const mask = computeNpcLosMask(rangedNpcs, bounds, isTileDrawable);
+      commands.push(
+        ...buildLosRegionMeshes3D({
+          meshIdPrefix: 'dlos-npcs',
+          mask,
+          cornerHeight,
+          edgeHeights,
+          hslColor: this.hexToPackedHsl(losOptions.npcColor),
+          fillOpacity: Math.min(fillOpacity, 0.2),
+          outlineOpacity: 0.7,
+          lineWidth,
+          zIndex: Z_LAYERS.GRID + 2,
+        }),
+      );
+    }
+
+    if (hoveredNpc && hoveredNpcRange !== null) {
+      const mask = computeNpcLosMask(
+        [{ x: hoveredNpc.position[0], y: hoveredNpc.position[1], size: hoveredNpc.size, range: hoveredNpcRange }],
+        bounds,
+        isTileDrawable,
+      );
+      commands.push(
+        ...buildLosRegionMeshes3D({
+          meshIdPrefix: 'dlos-hover',
+          mask,
+          cornerHeight,
+          edgeHeights,
+          hslColor: this.hexToPackedHsl(losOptions.npcColor),
+          fillOpacity,
+          outlineOpacity: 0.9,
+          lineWidth,
+          zIndex: Z_LAYERS.GRID + 3,
+        }),
+      );
+    } else if (
+      hoveredTile &&
+      (hoveredTile[0] !== playerTile[0] || hoveredTile[1] !== playerTile[1]) &&
+      isTileDrawable(hoveredTile[0], hoveredTile[1])
+    ) {
+      const mask = computePlayerLosMask(
+        hoveredTile[0],
+        hoveredTile[1],
+        profile.range,
+        profile.meleeReach,
+        bounds,
+        isTileDrawable,
+      );
+      commands.push(
+        ...buildLosRegionMeshes3D({
+          meshIdPrefix: 'dlos-hover',
+          mask,
+          cornerHeight,
+          edgeHeights,
+          hslColor: this.hexToPackedHsl(losOptions.hoverColor),
+          fillOpacity: fillOpacity * 0.85,
+          outlineOpacity: 0.8,
+          lineWidth,
+          zIndex: Z_LAYERS.GRID + 3,
+        }),
+      );
+    }
+
+    this.cachedDynamicLos3DKey = key;
+    this.cachedDynamicLos3DCommands = commands;
+    queue.commands.push(...commands);
   }
 }
 

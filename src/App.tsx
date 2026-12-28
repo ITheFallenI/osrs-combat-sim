@@ -451,6 +451,8 @@ function AppShell({ devHarness, runeliteShell }: { devHarness?: DevHarnessBoot; 
     tickAudioMetronomeEnabled,
     tickAudioMetronomeTock,
     tickAudioMetronomeVolume,
+    dynamicLineOfSightEnabled,
+    dynamicLineOfSight,
     statusBarsEnabled,
     statusBarsShowValues,
     annoyanceMuteEnabled,
@@ -1794,6 +1796,10 @@ function AppShell({ devHarness, runeliteShell }: { devHarness?: DevHarnessBoot; 
   const tileGrid = useMemo<TileGridStyle | null>(
     () => (tileGridEnabled ? { color: tileGridColor, opacity: tileGridOpacity, width: tileGridWidth } : null),
     [tileGridEnabled, tileGridColor, tileGridOpacity, tileGridWidth],
+  );
+  const activeDynamicLineOfSight = useMemo(
+    () => (dynamicLineOfSightEnabled ? dynamicLineOfSight : null),
+    [dynamicLineOfSightEnabled, dynamicLineOfSight],
   );
   const effectiveMobileMinimapHidden = resolveReplayMobileMinimapHidden(replayPresentation, mobileMinimapHidden);
   const effectiveChatboxVisible = resolveReplayChatboxVisible(replayPresentation, fixedChatboxVisible);
@@ -4251,6 +4257,7 @@ function AppShell({ devHarness, runeliteShell }: { devHarness?: DevHarnessBoot; 
                             sfxVolume,
                             showCoordinates: effectiveShowCoordinates,
                             tileGrid,
+                            dynamicLineOfSight: activeDynamicLineOfSight,
                             showTickCounter,
                             showTickCounterInfobox,
                             showTickCounterOverhead,
@@ -4785,6 +4792,10 @@ function AppShell({ devHarness, runeliteShell }: { devHarness?: DevHarnessBoot; 
             onTileGridOpacityChange={(opacity) => updatePluginSetting('tileGridOpacity', opacity)}
             tileGridWidth={tileGridWidth}
             onTileGridWidthChange={(width) => updatePluginSetting('tileGridWidth', width)}
+            dynamicLineOfSightEnabled={dynamicLineOfSightEnabled}
+            onDynamicLineOfSightToggle={() => updateSetting('dynamicLineOfSightEnabled', !dynamicLineOfSightEnabled)}
+            dynamicLineOfSight={dynamicLineOfSight}
+            onDynamicLineOfSightChange={(options) => updateSetting('dynamicLineOfSight', options)}
             statusBarsEnabled={statusBarsEnabled}
             onStatusBarsToggle={() => updateSetting('statusBarsEnabled', !statusBarsEnabled)}
             statusBarsShowValues={statusBarsShowValues}

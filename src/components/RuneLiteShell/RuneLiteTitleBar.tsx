@@ -1,5 +1,5 @@
 import type React from 'react';
-import type { RuneliteSidebarSide } from '../../runelite/types';
+import type { ElectronUpdateState, RuneliteSidebarSide } from '../../runelite/types';
 
 interface RuneLiteTitleBarProps {
   readonly title: string;
@@ -10,6 +10,9 @@ interface RuneLiteTitleBarProps {
   readonly sidebarVisible: boolean;
   readonly sidebarSide: RuneliteSidebarSide;
   readonly sidebarToggleHint: string;
+  readonly updateState?: ElectronUpdateState | null;
+  readonly onInstallUpdate?: () => void;
+  readonly onOpenUpdateRelease?: (url: string) => void;
   readonly onToggleAlwaysOnTop: () => void;
   readonly onScreenshot: () => void;
   readonly onToggleSidebar: () => void;
@@ -27,6 +30,9 @@ export const RuneLiteTitleBar: React.FC<RuneLiteTitleBarProps> = ({
   sidebarVisible,
   sidebarSide,
   sidebarToggleHint,
+  updateState,
+  onInstallUpdate,
+  onOpenUpdateRelease,
   onToggleAlwaysOnTop,
   onScreenshot,
   onToggleSidebar,
@@ -44,11 +50,39 @@ export const RuneLiteTitleBar: React.FC<RuneLiteTitleBarProps> = ({
       onDoubleClick={isElectron ? onToggleMaximize : undefined}
     >
       <div className="rl-titlebar__left">
-        <img src="/assets/runelite/runelite_16.png" alt="" className="rl-titlebar__icon" />
+        <img src="/assets/runelite/app_logo_16.png" alt="" className="rl-titlebar__icon" />
         <span className="rl-titlebar__title">{title}</span>
       </div>
 
       <div className="rl-titlebar__right">
+        {isElectron && updateState?.status === 'downloading' && (
+          <span
+            className="rl-titlebar__update-pill rl-titlebar__update-pill--progress"
+            title={`Downloading v${updateState.latestVersion ?? ''} (${updateState.progress}%)`}
+          >
+            ↓ {updateState.progress}%
+          </span>
+        )}
+        {isElectron && updateState?.status === 'downloaded' && onInstallUpdate && (
+          <button
+            type="button"
+            className="rl-titlebar__update-pill rl-titlebar__update-pill--ready"
+            title={`Update v${updateState.latestVersion ?? ''} ready — click to restart & update (also installs automatically when closed)`}
+            onClick={onInstallUpdate}
+          >
+            ↻ Update v{updateState.latestVersion}
+          </button>
+        )}
+        {isElectron && updateState?.status === 'available' && updateState.releaseUrl && onOpenUpdateRelease && (
+          <button
+            type="button"
+            className="rl-titlebar__update-pill"
+            title={`New release v${updateState.latestVersion ?? ''} available on GitHub`}
+            onClick={() => onOpenUpdateRelease(updateState.releaseUrl!)}
+          >
+            ↓ v{updateState.latestVersion}
+          </button>
+        )}
         <div className="rl-titlebar__toolbar">
           {isElectron && (
             <button

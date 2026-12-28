@@ -220,6 +220,26 @@ export interface ElectronWindowState {
   readonly bounds: { readonly x: number; readonly y: number; readonly width: number; readonly height: number };
 }
 
+export type ElectronUpdateStatus =
+  | 'idle'
+  | 'checking'
+  | 'available'
+  | 'downloading'
+  | 'downloaded'
+  | 'up-to-date'
+  | 'error';
+
+export interface ElectronUpdateState {
+  readonly status: ElectronUpdateStatus;
+  readonly currentVersion: string;
+  readonly latestVersion: string | null;
+  readonly progress: number;
+  readonly releaseUrl: string | null;
+  readonly error: string | null;
+  readonly autoUpdateEnabled: boolean;
+  readonly isPortable: boolean;
+}
+
 export interface RuneliteDesktopBridge {
   readonly isElectron: boolean;
   readonly platform: string;
@@ -257,6 +277,11 @@ export interface RuneliteDesktopBridge {
   pickRuneliteProfileFile: () => Promise<ParsedRuneliteProfile | null>;
   getInitialRuneliteImport: () => Promise<ParsedRuneliteProfile | null>;
   getRuneliteInventorySetups: () => Promise<RuneliteInventorySetupsResponse>;
+  getUpdateState?: () => Promise<ElectronUpdateState | null>;
+  checkForUpdates?: () => Promise<ElectronUpdateState | null>;
+  setAutoUpdateEnabled?: (enabled: boolean) => Promise<ElectronUpdateState | null>;
+  installUpdateAndRestart?: () => Promise<boolean>;
+  onUpdateStateChange?: (callback: (state: ElectronUpdateState) => void) => () => void;
 }
 
 declare global {

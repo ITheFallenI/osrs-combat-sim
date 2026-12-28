@@ -25,6 +25,7 @@ import { type SceneNpcHighlight, sceneNpcHighlights } from '../types/npcHighligh
 import type { PlayerConfig } from '../types/player';
 import type { SetupContextControls } from '../types/setupContext';
 import type { MechanicsConfig, PrayerType, SimulationState } from '../types/simulation';
+import type { DynamicLineOfSightOptions } from '../types/dynamicLineOfSight';
 import type { TileGridStyle } from '../types/tileGrid';
 import type { TileMarker } from '../types/tileMarkers';
 import type { TickColorOverrides } from '../util/tickColor';
@@ -175,6 +176,7 @@ interface GridProvidersSettingsProps {
   sfxVolume: number;
   showCoordinates: boolean;
   tileGrid: TileGridStyle | null;
+  dynamicLineOfSight?: DynamicLineOfSightOptions | null;
   showTickCounter: boolean;
   showTickCounterInfobox: boolean;
   showTickCounterOverhead: boolean;
@@ -412,6 +414,7 @@ export function GridProviders({
     sfxVolume,
     showCoordinates,
     tileGrid,
+    dynamicLineOfSight,
     showTickCounter,
     showTickCounterInfobox,
     showTickCounterOverhead,
@@ -853,6 +856,7 @@ export function GridProviders({
       sfxVolume,
       showCoordinates,
       tileGrid,
+      dynamicLineOfSight,
       showTickCounter,
       showTickCounterInfobox,
       showTickCounterOverhead,
@@ -895,6 +899,7 @@ export function GridProviders({
       sfxVolume,
       showCoordinates,
       tileGrid,
+      dynamicLineOfSight,
       showTickCounter,
       showTickCounterInfobox,
       showTickCounterOverhead,

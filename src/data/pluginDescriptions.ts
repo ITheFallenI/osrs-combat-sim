@@ -33,6 +33,7 @@ export const PLUGIN_DESCRIPTIONS = {
   compactOrbs: 'Hides the minimap and packs the four orbs into one block.',
   customMenuSwaps: 'Changes which option a left click takes, by rules you write.',
   dpsOverlay: 'Shows the expected DPS of your attack on your target.',
+  dynamicLineOfSight: 'Shows player and NPC line of sight for your weapon and Myopia.',
   entityHider: 'Stops drawing the NPCs, projectiles and other things you choose.',
   instantInventory: 'Shows inventory and equipment changes at once.',
   inventoryTags: 'Outlines the items you tag in a color.',

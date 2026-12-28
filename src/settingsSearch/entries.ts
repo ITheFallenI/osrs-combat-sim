@@ -1125,6 +1125,69 @@ const PLUGIN_ENTRIES: SearchEntry[] = [
     keywords: ['max hit', 'accuracy', 'hit chance', 'attack roll', 'defence roll', 'defense roll'],
   }),
 
+  plugin('dynamicLineOfSight', 'Dynamic Line of Sight', {
+    keywords: [
+      'line of sight',
+      'los',
+      'dynamic los',
+      'dynamic line of sight',
+      'myopia',
+      'attack range',
+      'weapon range',
+      'safespot',
+      'safe spot',
+      'pillar',
+      'colosseum',
+      'inferno',
+      'npc los',
+    ],
+  }),
+  pluginOption('dynamicLineOfSight', 'Dynamic Line of Sight', 'Player LoS', {
+    resultTitle: 'Dynamic LoS: Player LoS',
+    description: 'Draws your live attack reach and line of sight from your true tile.',
+    keywords: ['player los', 'line of sight', 'weapon range', 'myopia', 'attack range'],
+  }),
+  pluginOption('dynamicLineOfSight', 'Dynamic Line of Sight', 'Hovered NPC LoS', {
+    resultTitle: 'Dynamic LoS: Hovered NPC LoS',
+    description: 'Draws the line of sight of the mob under your cursor.',
+    keywords: ['hover', 'cursor', 'mouse', 'mob', 'npc los', 'line of sight', 'safespot'],
+  }),
+  pluginOption('dynamicLineOfSight', 'Dynamic Line of Sight', 'Hovered Tile LoS', {
+    resultTitle: 'Dynamic LoS: Hovered Tile LoS',
+    description: 'Previews your own weapon and Myopia line of sight from the hovered floor tile.',
+    keywords: ['hover', 'cursor', 'tile', 'square', 'preview', 'line of sight', 'step out'],
+  }),
+  pluginOption('dynamicLineOfSight', 'Dynamic Line of Sight', 'All Ranged NPCs', {
+    resultTitle: 'Dynamic LoS: All Ranged NPCs',
+    description: 'Draws the combined line of sight of every living ranged or magic NPC.',
+    keywords: ['npcs', 'monsters', 'danger', 'safe tiles', 'pillar', 'all npcs', 'line of sight'],
+  }),
+  pluginOption('dynamicLineOfSight', 'Dynamic Line of Sight', 'Range Override', {
+    resultTitle: 'Dynamic LoS range override',
+    description: 'Sets a fixed tile range (1-15), or 0 for automatic weapon and Myopia range.',
+    keywords: ['range', 'tiles', 'override', 'auto', 'myopia'],
+  }),
+  pluginOption('dynamicLineOfSight', 'Dynamic Line of Sight', 'Player Color', {
+    resultTitle: 'Dynamic LoS player color',
+    keywords: ['color', 'colour', 'player', 'cyan'],
+  }),
+  pluginOption('dynamicLineOfSight', 'Dynamic Line of Sight', 'Hover Color', {
+    resultTitle: 'Dynamic LoS hover color',
+    keywords: ['color', 'colour', 'hover', 'cursor'],
+  }),
+  pluginOption('dynamicLineOfSight', 'Dynamic Line of Sight', 'NPC Color', {
+    resultTitle: 'Dynamic LoS NPC color',
+    keywords: ['color', 'colour', 'npc', 'red'],
+  }),
+  pluginOption('dynamicLineOfSight', 'Dynamic Line of Sight', 'Fill Opacity', {
+    resultTitle: 'Dynamic LoS fill opacity',
+    keywords: ['opacity', 'alpha', 'transparency', 'fill'],
+  }),
+  pluginOption('dynamicLineOfSight', 'Dynamic Line of Sight', 'Outline Width', {
+    resultTitle: 'Dynamic LoS outline width',
+    keywords: ['width', 'thickness', 'border', 'outline'],
+  }),
+
   plugin('entityHider', 'Entity Hider', {
     keywords: [
       'hide npcs',

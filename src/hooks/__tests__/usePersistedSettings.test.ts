@@ -269,6 +269,8 @@ const MALFORMED_SETTINGS = {
   tileGridColor: 'white',
   tileGridOpacity: '0.3',
   tileGridWidth: null,
+  dynamicLineOfSightEnabled: 'true',
+  dynamicLineOfSight: { showPlayerLos: 'yes', rangeOverride: 'ten', playerColor: 'cyan', fillOpacity: 'half' },
   prayerFlickPosition: { x: 'left', y: 0 },
   visualTicksEnabled: 'true',
   visualTicks: { tickCount: 'four', shape: 'star', tickColor: 'blue', showNumbers: 1 },

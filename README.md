@@ -14,6 +14,7 @@ Grab the latest standalone portable `.exe` from **[GitHub Releases](https://gith
 
 - **Cache-free public release:** The GitHub Release `.exe` ships **zero Jagex game assets** (`0` cache, sprite, font, or item-icon files in `app.asar`).
 - **One-time automatic setup on first launch:** Opens a RuneLite setup screen that downloads the pinned OpenRS2 OSRS cache (`2772`, ~203 MB) and RuneLite HD healthbars directly to your machine, verifies SHA-256 checksums, extracts sprites & pixel fonts, trims the 3D combat cache to ~17 MB inside `%APPDATA%\scimgg\runtime-assets\`, and deletes the temporary zip. Item icons cache automatically on demand from RuneLite's icon CDN. Future launches open straight into the simulator.
+- **Automatic updates for portable `.exe`:** On startup (enabled by default; configurable in **Info → Updates**), the app checks GitHub Releases, downloads and SHA-256-verifies any newer portable `.exe` in the background, and either restarts immediately via the titlebar **Update** button or silently swaps in the new `.exe` when you close the app — keeping your `%APPDATA%\scimgg` cache, hotkeys, and tile markers intact.
 - **SmartScreen notice:** Because the portable `.exe` is unsigned, Windows SmartScreen may prompt on first run — click **More info → Run anyway**.
 
 ## Features
@@ -38,6 +39,9 @@ Grab the latest standalone portable `.exe` from **[GitHub Releases](https://gith
   - Supports pasting RuneLite Inventory Setups JSON exports and **1-click live equipping** of worn gear, 28-slot inventory, rune pouch, ammo/quiver, blowpipe darts, and spellbook.
 - **Read-only RuneLite profile sync:**
   - Automatically detects local profiles in `~/.runelite/profiles2` (or any `.properties` file you choose) and imports window size/bounds, resize mode, sidebar side, lock window size, opacity, always-on-top, hotkeys (`sidebarToggleKey`, `panelToggleKey`, `dragHotkey`, WASD camera, Escape, F1–F12 remaps), Stretched Mode scaling, FPS cap/overlay, Animation Smoothing, Tile Indicators, Entity Hider, Anti-Drag, Camera, Status Bars, Prayer, Metronome, and Inventory Tags.
+- **Dynamic Line of Sight plugin:**
+  - Modeled after RuneLite Plugin Hub's *Dynamic line of sight* (`Maximuis94`), available in **Configuration (Plugins) → Dynamic Line of Sight**.
+  - Renders weapon-, attack-style-, spell-, and Colosseum **Myopia**-aware player line of sight with crisp terrain-following perimeter boundaries and optional ground fill, dynamically inspects hovered NPC or hovered floor-tile line of sight under the cursor, and optionally overlays all living ranged/magic NPCs' combined LoS.
 - **Desktop ergonomics & input fixes:**
   - `Esc` opens an in-game pause/lobby menu (Resume, Retry/Restart, Return to Lobby, Switch Encounter, Scenario Builder, Inventory Setups, Settings, Shortcuts, Exit) after closing any active modal or search.
   - `Alt+F4` reliably closes the desktop app instead of being intercepted by the `F4` Equipment tab keybind.

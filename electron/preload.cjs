@@ -33,6 +33,17 @@ contextBridge.exposeInMainWorld('runeliteDesktop', {
   pickRuneliteProfileFile: () => ipcRenderer.invoke('rl:profile:pickFile'),
   getInitialRuneliteImport: () => ipcRenderer.invoke('rl:profile:getInitial'),
   getRuneliteInventorySetups: () => ipcRenderer.invoke('rl:profile:getInventorySetups'),
+
+  // Automatic updates (GitHub Releases portable .exe self-updater)
+  getUpdateState: () => ipcRenderer.invoke('rl:update:getState'),
+  checkForUpdates: () => ipcRenderer.invoke('rl:update:check'),
+  setAutoUpdateEnabled: (enabled) => ipcRenderer.invoke('rl:update:setAutoEnabled', enabled),
+  installUpdateAndRestart: () => ipcRenderer.invoke('rl:update:installAndRestart'),
+  onUpdateStateChange: (callback) => {
+    const listener = (_event, state) => callback(state);
+    ipcRenderer.on('rl:update:state', listener);
+    return () => ipcRenderer.removeListener('rl:update:state', listener);
+  },
 });
 
 contextBridge.exposeInMainWorld('runeliteSetup', {

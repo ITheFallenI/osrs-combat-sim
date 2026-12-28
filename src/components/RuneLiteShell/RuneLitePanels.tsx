@@ -7,6 +7,7 @@ import type { SimulationEngine } from '../../core/SimulationEngine';
 import { encounterRegistry } from '../../encounters/registry';
 import { DEFAULT_RUNELITE_IMPORT_SELECTION } from '../../runelite/applyRuneliteProfile';
 import type {
+  ElectronUpdateState,
   ParsedRuneliteProfile,
   RuneliteContainMode,
   RuneliteExpandResizeType,
@@ -966,6 +967,24 @@ export const InfoSidebarPanel: React.FC<InfoSidebarPanelProps> = ({
   onOpenCredits,
   onOpenCacheExplorer,
 }) => {
+  const [updateState, setUpdateState] = useState<ElectronUpdateState | null>(null);
+
+  useEffect(() => {
+    const desktop = window.runeliteDesktop;
+    if (!desktop?.getUpdateState) return;
+    let active = true;
+    void desktop.getUpdateState().then((s) => {
+      if (active && s) setUpdateState(s);
+    });
+    const unsub = desktop.onUpdateStateChange?.((s) => {
+      if (active) setUpdateState(s);
+    });
+    return () => {
+      active = false;
+      unsub?.();
+    };
+  }, []);
+
   const openUrl = (url: string) => {
     if (window.runeliteDesktop) {
       void window.runeliteDesktop.openExternal(url);
@@ -974,15 +993,36 @@ export const InfoSidebarPanel: React.FC<InfoSidebarPanelProps> = ({
     }
   };
 
+  const updateStatusText = (() => {
+    if (!updateState) return null;
+    switch (updateState.status) {
+      case 'checking':
+        return 'Checking GitHub Releases...';
+      case 'downloading':
+        return `Downloading v${updateState.latestVersion ?? ''} (${updateState.progress}%)...`;
+      case 'downloaded':
+        return `v${updateState.latestVersion ?? ''} ready — swaps automatically on close or click Restart.`;
+      case 'available':
+        return `v${updateState.latestVersion ?? ''} available on GitHub Releases.`;
+      case 'up-to-date':
+        return `Up to date (v${updateState.currentVersion}).`;
+      case 'error':
+        return updateState.error ?? 'Could not check for updates.';
+      default:
+        return `Version v${updateState.currentVersion}${updateState.isPortable ? ' (Portable)' : ''}`;
+    }
+  })();
+
   return (
     <div className="rl-panel-wrap">
       <div className="rl-panel-header">
         <h2 className="rl-panel-header__title">Info</h2>
+        {updateState && <span className="rl-panel-header__badge">v{updateState.currentVersion}</span>}
       </div>
       <div className="rl-panel-scroll">
         <div className="rl-card">
           <div className="rl-info-hero">
-            <img src="/assets/runelite/runelite_128.png" alt="RuneLite" />
+            <img src="/assets/runelite/app_logo_128.png" alt="RuneLite Combat Sim" />
             <h3 className="rl-info-hero__title">RuneLite Combat Sim</h3>
             <p className="rl-info-hero__sub">Powered by Scim.GG (MIT)</p>
           </div>
@@ -1026,6 +1066,65 @@ export const InfoSidebarPanel: React.FC<InfoSidebarPanelProps> = ({
             </button>
           </div>
         </div>
+
+        {window.runeliteDesktop?.checkForUpdates && updateState && (
+          <div className="rl-card">
+            <div className="rl-card__title">Updates</div>
+            {updateStatusText && (
+              <p
+                className="rl-card__muted"
+                style={{
+                  color:
+                    updateState.status === 'downloaded'
+                      ? '#7ee08f'
+                      : updateState.status === 'error'
+                        ? '#ff8a80'
+                        : undefined,
+                }}
+              >
+                {updateStatusText}
+              </p>
+            )}
+            <label className="rl-check-row">
+              <input
+                type="checkbox"
+                checked={updateState.autoUpdateEnabled}
+                onChange={(e) => void window.runeliteDesktop?.setAutoUpdateEnabled?.(e.target.checked)}
+              />
+              Auto-update on restart
+            </label>
+            {updateState.status === 'downloaded' ? (
+              <button
+                type="button"
+                className="rl-btn rl-btn--primary rl-btn--full"
+                onClick={() => void window.runeliteDesktop?.installUpdateAndRestart?.()}
+              >
+                Restart &amp; Update to v{updateState.latestVersion}
+              </button>
+            ) : updateState.status === 'available' && updateState.releaseUrl ? (
+              <button
+                type="button"
+                className="rl-btn rl-btn--primary rl-btn--full"
+                onClick={() => openUrl(updateState.releaseUrl!)}
+              >
+                Open v{updateState.latestVersion} Release
+              </button>
+            ) : (
+              <button
+                type="button"
+                className="rl-btn rl-btn--full"
+                disabled={updateState.status === 'checking' || updateState.status === 'downloading'}
+                onClick={() => void window.runeliteDesktop?.checkForUpdates?.()}
+              >
+                {updateState.status === 'checking'
+                  ? 'Checking...'
+                  : updateState.status === 'downloading'
+                    ? `Downloading (${updateState.progress}%)...`
+                    : 'Check for Updates'}
+              </button>
+            )}
+          </div>
+        )}
 
         <div className="rl-card">
           <div className="rl-card__title">Tools</div>

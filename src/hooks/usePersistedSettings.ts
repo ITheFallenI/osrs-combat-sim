@@ -33,6 +33,11 @@ import {
   normalizeCompactOrbsOrder,
 } from '../types/compactOrbs';
 import { migrateDukeMechanics } from '../types/duke';
+import {
+  DEFAULT_DYNAMIC_LOS_OPTIONS,
+  type DynamicLineOfSightOptions,
+  parseDynamicLineOfSightOptions,
+} from '../types/dynamicLineOfSight';
 import { DEFAULT_ENTITY_HIDER_OPTIONS, type EntityHiderOptions, parseEntityHiderOptions } from '../types/entityHider';
 import {
   DEFAULT_LEVIATHAN_ADDITIONS_OPTIONS,
@@ -529,6 +534,9 @@ export interface PersistedSettings {
   tileGridOpacity: number;
   /** On the shared 0.5–10 line-width UI scale. */
   tileGridWidth: number;
+  /** Dynamic Line of Sight plugin: weapon- and Myopia-aware player and NPC LoS overlay. */
+  dynamicLineOfSightEnabled: boolean;
+  dynamicLineOfSight: DynamicLineOfSightOptions;
   /** Prayer Flick Helper overlay position. `null` = its default slot. */
   prayerFlickPosition: UIPosition | null;
   /** Visual Ticks plugin (the plugin-hub one): a shape per tick of a cycle, the current one lit. */
@@ -863,6 +871,8 @@ export const PERSISTED_SETTINGS_DEFAULTS: PersistedSettings = {
   tileGridColor: DEFAULT_TILE_GRID_COLOR,
   tileGridOpacity: DEFAULT_TILE_GRID_OPACITY,
   tileGridWidth: DEFAULT_TILE_GRID_WIDTH,
+  dynamicLineOfSightEnabled: false,
+  dynamicLineOfSight: DEFAULT_DYNAMIC_LOS_OPTIONS,
   prayerFlickPosition: DEFAULT_PRAYER_FLICK_POSITION,
   visualTicksEnabled: false,
   visualTicks: DEFAULT_VISUAL_TICKS_OPTIONS,
@@ -1400,6 +1410,8 @@ const PersistedSettingsShape = {
     .transform((value) => Math.min(1, Math.max(0, value)))
     .catch(PERSISTED_SETTINGS_DEFAULTS.tileGridOpacity),
   tileGridWidth: z.number().finite().transform(clampTileGridWidth).catch(PERSISTED_SETTINGS_DEFAULTS.tileGridWidth),
+  dynamicLineOfSightEnabled: z.boolean().catch(PERSISTED_SETTINGS_DEFAULTS.dynamicLineOfSightEnabled),
+  dynamicLineOfSight: z.unknown().transform(parseDynamicLineOfSightOptions),
   prayerFlickPosition: z.unknown().transform(parseStoredPosition),
   visualTicksEnabled: z.boolean().catch(PERSISTED_SETTINGS_DEFAULTS.visualTicksEnabled),
   visualTicks: z.unknown().transform(parseVisualTicksOptions),

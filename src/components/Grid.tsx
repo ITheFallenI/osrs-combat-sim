@@ -126,6 +126,7 @@ import type { TextureLoader } from '../rs/texture/TextureLoader';
 import { TUTORIAL_REPLAY_ENTERED_EVENT } from '../tutorial/events';
 import type { CompactOrbId, CompactOrbsLayout } from '../types/compactOrbs';
 import { type CustomMenuSwap, parseCustomMenuSwaps } from '../types/customMenuSwaps';
+import type { DynamicLineOfSightOptions } from '../types/dynamicLineOfSight';
 import type { EntityHiderOptions } from '../types/entityHider';
 import { type GroundItem, groundItemsAtTile } from '../types/groundItems';
 import type { Inventory } from '../types/inventory';
@@ -586,6 +587,8 @@ export interface GridProps {
   showCoordinates: boolean;
   /** The Tile Grid plugin's style; `null` when it is off. */
   tileGrid?: TileGridStyle | null;
+  /** The Dynamic Line of Sight plugin's options; `null` when it is off. */
+  dynamicLineOfSight?: DynamicLineOfSightOptions | null;
   encounterDebugFlags?: Record<string, boolean | number>;
   smoothTerrain?: boolean;
   brightness?: number;
@@ -1450,6 +1453,7 @@ export const Grid: React.FC<Partial<GridProps>> = (props) => {
     onTileClick,
     showCoordinates,
     tileGrid = null,
+    dynamicLineOfSight = null,
     encounterDebugFlags = {},
     smoothTerrain = false,
     brightness = 0.6,
@@ -2776,6 +2780,7 @@ export const Grid: React.FC<Partial<GridProps>> = (props) => {
   );
 
   const hoveredNpcActorIdRef = useRef<string | null>(null);
+  const getHoveredCombatNpcActorId = useCallback(() => hoveredNpcActorIdRef.current, []);
   const handleHoveredNpcChange = useCallback((actorId: string | null) => {
     hoveredNpcActorIdRef.current = actorId;
   }, []);
@@ -3335,6 +3340,9 @@ export const Grid: React.FC<Partial<GridProps>> = (props) => {
                         onTileClick={wrappedOnTileClick}
                         showCoordinates={showCoordinates}
                         tileGrid={tileGrid}
+                        dynamicLineOfSight={dynamicLineOfSight}
+                        manualCastSpell={armedSpell}
+                        getHoveredCombatNpcActorId={getHoveredCombatNpcActorId}
                         encounterDebugFlags={encounterDebugFlags}
                         showTileMarkers={drawnMarkers.show}
                         tileMarkers={drawnMarkers.markers}
