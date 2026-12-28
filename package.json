@@ -17,6 +17,7 @@
     "desktop:dev": "node scripts/electron-dev.mjs",
     "desktop:build": "npm run build && node scripts/electron-start.mjs",
     "dist:win": "npm run build && electron-builder --win",
+    "dist:win:public": "npm run build && tsx scripts/build-cachefree-release.mts && electron-builder --win --config electron-builder.public.json && tsx scripts/build-cachefree-release.mts --verify-asar \"release-public/win-unpacked/resources/app.asar\"",
     "build": "tsx scripts/check-licenses.ts && tsx scripts/setup.ts --check && vite build && tsx scripts/check-trimmed-cache.ts && tsx scripts/check-font-urls.ts && tsx scripts/check-wasm.ts && tsx scripts/build-offline.ts",
     "preview": "vite preview",
     "test": "vitest run",

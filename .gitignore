@@ -1,6 +1,9 @@
 node_modules
 dist
+dist-cachefree
 release
+release-public
+electron/generated
 coverage
 *.tsbuildinfo
 .DS_Store

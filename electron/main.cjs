@@ -1,8 +1,9 @@
 'use strict';
 
 const fs = require('node:fs');
+const https = require('node:https');
 const path = require('node:path');
-const { app, BrowserWindow, clipboard, dialog, ipcMain, protocol, screen, shell } = require('electron');
+const { app, BrowserWindow, clipboard, dialog, ipcMain, protocol, screen, shell, utilityProcess } = require('electron');
 const {
   getRuneliteDir,
   listRuneliteProfiles,
@@ -13,13 +14,23 @@ const {
 
 const SCHEME = 'runelite-sim';
 const HOST = 'app';
-const DIST_DIR = path.resolve(__dirname, '..', 'dist');
+const FULL_DIST_DIR = path.resolve(__dirname, '..', 'dist');
+const CACHEFREE_DIST_DIR = path.resolve(__dirname, '..', 'dist-cachefree');
+const FORCE_CACHEFREE = process.env.SCIM_FORCE_CACHEFREE === '1';
+const DIST_DIR =
+  !FORCE_CACHEFREE && fs.existsSync(path.join(FULL_DIST_DIR, 'index.html')) ? FULL_DIST_DIR : CACHEFREE_DIST_DIR;
+const IS_CACHEFREE_BUILD = FORCE_CACHEFREE || fs.existsSync(path.join(DIST_DIR, 'cachefree-build.json'));
 const ICON_CANDIDATES = [
   path.resolve(DIST_DIR, 'assets', 'runelite', 'runelite_128.png'),
   path.resolve(__dirname, '..', 'public', 'assets', 'runelite', 'runelite_128.png'),
 ];
 const ICON_PATH = ICON_CANDIDATES.find((p) => fs.existsSync(p)) ?? ICON_CANDIDATES[0];
 const STATE_FILE_NAME = 'runelite-window-state.json';
+const RUNTIME_SETUP_VERSION = 1;
+const RUNTIME_CACHE_ID = 2772;
+const RUNELITE_ITEM_ICON_BASE = 'https://static.runelite.net/cache/item/icon';
+const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+const PNG_IEND = Buffer.from([0x00, 0x00, 0x00, 0x00, 0x49, 0x45, 0x4e, 0x44, 0xae, 0x42, 0x60, 0x82]);
 
 // Must run before app is ready so runelite-sim://app/ has a stable, secure origin with localStorage/WASM/WebGL2.
 protocol.registerSchemesAsPrivileged([
@@ -65,6 +76,126 @@ let initialRuneliteProfile = null;
 let currentContainMode = 'RESIZING';
 let rememberBounds = true;
 const allowedPickedPaths = new Set();
+const allowedPickedZipPaths = new Set();
+const inFlightItemIcons = new Map();
+let activeSetupWorker = null;
+
+function getRuntimeAssetsDir() {
+  return path.join(app.getPath('userData'), 'runtime-assets');
+}
+
+function isRuntimeAssetsReady() {
+  if (!IS_CACHEFREE_BUILD) return true;
+  const dir = getRuntimeAssetsDir();
+  const markerPath = path.join(dir, 'setup-complete.json');
+  if (!fs.existsSync(markerPath)) return false;
+  try {
+    const marker = JSON.parse(fs.readFileSync(markerPath, 'utf-8'));
+    if (marker?.version !== RUNTIME_SETUP_VERSION || marker?.cacheId !== RUNTIME_CACHE_ID) {
+      return false;
+    }
+  } catch {
+    return false;
+  }
+  const requiredFiles = [
+    path.join(dir, 'osrs-cache', 'cache.pack'),
+    path.join(dir, 'osrs-cache', 'manifest.json'),
+    path.join(dir, 'osrs-cache', 'keys.json'),
+    path.join(dir, 'fonts', 'RuneScape-Plain-11.ttf'),
+    path.join(dir, 'assets', 'ui', 'healthbar', 'default_front_40px.png'),
+    path.join(dir, 'assets', 'encounters', 'inferno-arena-map.webp'),
+    path.join(dir, 'yellow_click.webp'),
+  ];
+  return requiredFiles.every((file) => fs.existsSync(file));
+}
+
+function isUsablePngBuffer(buf) {
+  return (
+    buf.length >= PNG_SIGNATURE.length + PNG_IEND.length &&
+    buf.subarray(0, PNG_SIGNATURE.length).equals(PNG_SIGNATURE) &&
+    buf.subarray(buf.length - PNG_IEND.length).equals(PNG_IEND)
+  );
+}
+
+function downloadHttpsBuffer(url, maxBytes = 1024 * 1024, timeoutMs = 15_000) {
+  return new Promise((resolve) => {
+    const req = https.get(url, (res) => {
+      if (res.statusCode !== 200) {
+        res.resume();
+        resolve(null);
+        return;
+      }
+      const chunks = [];
+      let total = 0;
+      res.on('data', (chunk) => {
+        total += chunk.length;
+        if (total > maxBytes) {
+          req.destroy();
+          resolve(null);
+          return;
+        }
+        chunks.push(chunk);
+      });
+      res.on('end', () => resolve(Buffer.concat(chunks)));
+      res.on('error', () => resolve(null));
+    });
+    req.setTimeout(timeoutMs, () => {
+      req.destroy();
+      resolve(null);
+    });
+    req.on('error', () => resolve(null));
+  });
+}
+
+function fetchAndCacheItemIcon(itemId) {
+  const existingPromise = inFlightItemIcons.get(itemId);
+  if (existingPromise) return existingPromise;
+
+  const task = (async () => {
+    const url = `${RUNELITE_ITEM_ICON_BASE}/${itemId}.png`;
+    const body = await downloadHttpsBuffer(url);
+    if (!body || !isUsablePngBuffer(body)) return null;
+    try {
+      const dest = path.join(getRuntimeAssetsDir(), 'assets', 'items', `${itemId}.png`);
+      fs.mkdirSync(path.dirname(dest), { recursive: true });
+      const tmp = `${dest}.${process.pid}.${Date.now()}.tmp`;
+      fs.writeFileSync(tmp, body);
+      fs.renameSync(tmp, dest);
+    } catch {
+      // Still return the downloaded icon even if disk caching fails.
+    }
+    return body;
+  })().finally(() => {
+    inFlightItemIcons.delete(itemId);
+  });
+
+  inFlightItemIcons.set(itemId, task);
+  return task;
+}
+
+function sendSetupEvent(payload) {
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.webContents.send('rl:setup:event', payload);
+  }
+}
+
+function stopActiveSetupWorker() {
+  if (!activeSetupWorker) return;
+  const worker = activeSetupWorker;
+  activeSetupWorker = null;
+  try {
+    worker.postMessage({ type: 'cancel' });
+  } catch {
+    /* ignore */
+  }
+  setTimeout(() => {
+    try {
+      worker.kill();
+    } catch {
+      /* already exited */
+    }
+  }, 500);
+}
 
 function getStateFilePath() {
   return path.join(app.getPath('userData'), STATE_FILE_NAME);
@@ -175,14 +306,58 @@ function registerDistProtocol() {
     let relPath = decodeURIComponent(reqUrl.pathname);
     if (relPath === '/' || relPath === '') relPath = '/index.html';
 
+    // Serve the first-launch setup UI directly from electron/setup.html.
+    if (relPath === '/setup.html') {
+      const setupPath = path.join(__dirname, 'setup.html');
+      if (fs.existsSync(setupPath)) {
+        return new Response(fs.readFileSync(setupPath), {
+          status: 200,
+          headers: {
+            'Content-Type': 'text/html; charset=utf-8',
+            'Cache-Control': 'no-cache',
+          },
+        });
+      }
+    }
+
     // Prevent directory traversal outside DIST_DIR.
-    const candidate = path.resolve(DIST_DIR, `.${relPath}`);
-    if (!candidate.startsWith(DIST_DIR)) {
+    const distCandidate = path.resolve(DIST_DIR, `.${relPath}`);
+    if (!distCandidate.startsWith(DIST_DIR)) {
       return new Response('Forbidden', { status: 403 });
     }
 
-    let filePath = candidate;
-    if (!fs.existsSync(filePath) || fs.statSync(filePath).isDirectory()) {
+    let filePath = null;
+    if (fs.existsSync(distCandidate) && !fs.statSync(distCandidate).isDirectory()) {
+      filePath = distCandidate;
+    } else if (IS_CACHEFREE_BUILD) {
+      const runtimeDir = getRuntimeAssetsDir();
+      const runtimeCandidate = path.resolve(runtimeDir, `.${relPath}`);
+      if (
+        runtimeCandidate.startsWith(runtimeDir) &&
+        fs.existsSync(runtimeCandidate) &&
+        !fs.statSync(runtimeCandidate).isDirectory()
+      ) {
+        filePath = runtimeCandidate;
+      } else {
+        const itemMatch = /^\/assets\/items\/(\d+)\.png$/.exec(relPath);
+        if (itemMatch) {
+          const itemId = Number.parseInt(itemMatch[1], 10);
+          const iconBytes = await fetchAndCacheItemIcon(itemId);
+          if (iconBytes) {
+            return new Response(iconBytes, {
+              status: 200,
+              headers: {
+                'Content-Type': 'image/png',
+                'Cache-Control': 'public, max-age=86400',
+              },
+            });
+          }
+          return new Response('Not Found', { status: 404 });
+        }
+      }
+    }
+
+    if (!filePath) {
       // Only fall back to index.html for extensionless SPA routes (never missing assets/sw.js).
       if (!path.extname(relPath)) {
         filePath = path.join(DIST_DIR, 'index.html');
@@ -192,8 +367,12 @@ function registerDistProtocol() {
     }
 
     const ext = path.extname(filePath).toLowerCase();
-    const contentType = MIME_TYPES[ext] || 'application/octet-stream';
     const data = fs.readFileSync(filePath);
+    // Cache-free runtime setup writes lossless PNG/APNG bytes at `.webp` manifest paths so no native
+    // WebP encoder is needed; sniff PNG magic bytes so Chromium decodes both still PNG and APNG.
+    const isPngData =
+      data.length >= PNG_SIGNATURE.length && data.subarray(0, PNG_SIGNATURE.length).equals(PNG_SIGNATURE);
+    const contentType = isPngData ? 'image/png' : MIME_TYPES[ext] || 'application/octet-stream';
     return new Response(data, {
       status: 200,
       headers: {
@@ -267,7 +446,10 @@ function createWindow() {
     sendWindowState(win);
     saveWindowState(win);
   });
-  win.on('close', () => saveWindowState(win));
+  win.on('close', () => {
+    stopActiveSetupWorker();
+    saveWindowState(win);
+  });
 
   // Allow desktop window close even when a fight has an active web beforeunload guard.
   win.webContents.on('will-prevent-unload', (event) => {
@@ -293,6 +475,8 @@ function createWindow() {
   const devUrl = process.env.ELECTRON_START_URL;
   if (devUrl) {
     win.loadURL(devUrl);
+  } else if (IS_CACHEFREE_BUILD && !isRuntimeAssetsReady()) {
+    win.loadURL(`${SCHEME}://${HOST}/setup.html`);
   } else {
     win.loadURL(`${SCHEME}://${HOST}/`);
   }
@@ -483,6 +667,108 @@ function registerIpcHandlers() {
 
   ipcMain.handle('rl:profile:getInventorySetups', () => {
     return readActiveRuneliteInventorySetups();
+  });
+
+  ipcMain.handle('rl:setup:getStatus', () => ({
+    isCacheFree: IS_CACHEFREE_BUILD,
+    ready: isRuntimeAssetsReady(),
+    runtimeAssetsDir: getRuntimeAssetsDir(),
+    cacheId: RUNTIME_CACHE_ID,
+  }));
+
+  ipcMain.handle('rl:setup:pickLocalZip', async () => {
+    if (!mainWindow || mainWindow.isDestroyed()) return null;
+    const res = await dialog.showOpenDialog(mainWindow, {
+      title: `Select OpenRS2 Cache ${RUNTIME_CACHE_ID} (disk.zip)`,
+      filters: [{ name: 'OpenRS2 Cache Archive', extensions: ['zip'] }],
+      properties: ['openFile'],
+    });
+    if (res.canceled || res.filePaths.length === 0) return null;
+    const chosen = path.resolve(res.filePaths[0]);
+    allowedPickedZipPaths.add(chosen.toLowerCase());
+    return chosen;
+  });
+
+  ipcMain.handle('rl:setup:start', (_event, opts) => {
+    if (activeSetupWorker) {
+      return { started: true };
+    }
+
+    let localCacheZipPath;
+    if (opts && typeof opts.localCacheZipPath === 'string' && opts.localCacheZipPath.trim()) {
+      const resolved = path.resolve(opts.localCacheZipPath);
+      if (!allowedPickedZipPaths.has(resolved.toLowerCase())) {
+        throw new Error('Local cache zip must be chosen through the file picker.');
+      }
+      localCacheZipPath = resolved;
+    } else if (process.env.SCIM_SETUP_CACHE_ZIP) {
+      localCacheZipPath = path.resolve(process.env.SCIM_SETUP_CACHE_ZIP);
+    }
+
+    const generatedDir = path.join(__dirname, 'generated');
+    const workerScript = path.join(generatedDir, 'runtimeSetupWorker.cjs');
+    const spriteManifestPath = path.join(generatedDir, 'sprite-manifest.json');
+    const trimKeepListPath = path.join(generatedDir, 'trim-keep-list.json');
+    if (!fs.existsSync(workerScript)) {
+      throw new Error('Runtime setup worker missing from this build.');
+    }
+
+    const worker = utilityProcess.fork(workerScript, [], {
+      serviceName: 'RuneLite Combat Sim Asset Setup',
+    });
+    activeSetupWorker = worker;
+
+    let finished = false;
+    worker.on('message', (msg) => {
+      if (!msg || typeof msg !== 'object') return;
+      if (msg.type === 'ready') {
+        worker.postMessage({
+          type: 'start',
+          options: {
+            outputDir: getRuntimeAssetsDir(),
+            spriteManifestPath,
+            trimKeepListPath,
+            bzip2Dir: DIST_DIR,
+            localCacheZipPath,
+            healthbarSourceDir: process.env.SCIM_SETUP_HEALTHBAR_DIR || undefined,
+          },
+        });
+      } else if (msg.type === 'progress') {
+        sendSetupEvent(msg);
+      } else if (msg.type === 'done') {
+        finished = true;
+        activeSetupWorker = null;
+        sendSetupEvent(msg);
+      } else if (msg.type === 'error') {
+        finished = true;
+        activeSetupWorker = null;
+        sendSetupEvent(msg);
+      }
+    });
+
+    worker.on('exit', (code) => {
+      if (activeSetupWorker === worker) activeSetupWorker = null;
+      if (!finished) {
+        sendSetupEvent({
+          type: 'error',
+          message: code === 0 ? 'Setup stopped before completing.' : `Setup worker exited unexpectedly (code ${code}).`,
+        });
+      }
+    });
+
+    return { started: true };
+  });
+
+  ipcMain.handle('rl:setup:cancel', () => {
+    stopActiveSetupWorker();
+    return { canceled: true };
+  });
+
+  ipcMain.handle('rl:setup:launchApp', () => {
+    if (!mainWindow || mainWindow.isDestroyed()) return false;
+    if (!isRuntimeAssetsReady()) return false;
+    mainWindow.loadURL(`${SCHEME}://${HOST}/`);
+    return true;
   });
 }
 

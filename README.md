@@ -8,6 +8,14 @@ Based on [Scim.GG](https://github.com/scimgg/scimgg), an open-source OSRS combat
 
 ![RuneLite Combat Sim running a custom Fortis Colosseum 3-second countdown scenario](assets/screenshots/colosseum-countdown.png)
 
+## Download (Windows)
+
+Grab the latest standalone portable `.exe` from **[GitHub Releases](https://github.com/ITheFallenI/osrs-combat-sim/releases/latest)** (`RuneLite-Combat-Sim-Portable.exe`).
+
+- **Cache-free public release:** The GitHub Release `.exe` ships **zero Jagex game assets** (`0` cache, sprite, font, or item-icon files in `app.asar`).
+- **One-time automatic setup on first launch:** Opens a RuneLite setup screen that downloads the pinned OpenRS2 OSRS cache (`2772`, ~203 MB) and RuneLite HD healthbars directly to your machine, verifies SHA-256 checksums, extracts sprites & pixel fonts, trims the 3D combat cache to ~17 MB inside `%APPDATA%\scimgg\runtime-assets\`, and deletes the temporary zip. Item icons cache automatically on demand from RuneLite's icon CDN. Future launches open straight into the simulator.
+- **SmartScreen notice:** Because the portable `.exe` is unsigned, Windows SmartScreen may prompt on first run — click **More info → Run anyway**.
+
 ## Features
 
 - **Authentic RuneLite window chrome & collapsible sidebar:**
@@ -43,7 +51,8 @@ Based on [Scim.GG](https://github.com/scimgg/scimgg), an open-source OSRS combat
 This repository builds on upstream [Scim.GG](https://github.com/scimgg/scimgg) (`UPSTREAM_SCIMGG_README.md`) with the following additions and fixes:
 
 ### 1. Electron Desktop App & Authentic RuneLite Window Shell
-- **Electron host (`electron/main.cjs`, `electron/preload.cjs`, `scripts/electron-start.mjs`, `scripts/electron-dev.mjs`):** Serves the built app via a custom `runelite-sim://app` protocol with persistent storage under `%APPDATA%\scimgg`, multi-size Windows icon (`electron/icon.ico`), and `electron-builder` packaging (`npm run dist:win`) for both single-file portable (`RuneLite-Combat-Sim-Portable.exe`) and unpacked Windows x64 builds.
+- **Electron host (`electron/main.cjs`, `electron/preload.cjs`, `scripts/electron-start.mjs`, `scripts/electron-dev.mjs`):** Serves the built app via a custom `runelite-sim://app` protocol with persistent storage under `%APPDATA%\scimgg`, multi-size Windows icon (`electron/icon.ico`), and `electron-builder` packaging for both local self-contained builds (`npm run dist:win`) and **cache-free public GitHub Release builds** (`npm run dist:win:public`, `electron-builder.public.json`, `scripts/build-cachefree-release.mts`).
+- **First-launch cache-free runtime setup (`electron/setup.html`, `scripts/runtime/runtimeSetup.ts`, `scripts/runtime/runtimeSetupWorker.ts`, `scripts/runtime/pngCodec.ts`):** Isolated Electron `utilityProcess` worker with pure-JS PNG/APNG encoding (zero `sharp`/LGPL runtime dependencies) that downloads and SHA-256-verifies OpenRS2 Cache `2772` and RuneLite HD healthbars, extracts 1,740 sprites & click crosses, generates the 5 pixel TTF fonts, bakes the Inferno arena map, packs the trimmed `cache.pack`, deletes the temporary zip, and mirrors item icons on demand into `%APPDATA%\scimgg\runtime-assets\`. Includes an automated ASAR audit verifying zero Jagex assets are packaged.
 - **RuneLite chrome & docked sidebar (`src/components/RuneLiteShell/`):** Custom `#1e1e1e` titlebar (RuneLite icon, screenshot capture, sidebar toggle, always-on-top pin, minimize/maximize/close) and collapsible `#282828` sidebar (`31px` icon strip with `#dc8a00` active indicator + `242px` panel, toggled with `Ctrl+F11` / `Ctrl+F12`). Replaces Scim.GG's floating top launcher bar with docked sidebar tabs (Configuration/Plugins, Encounters, Scenario Builder, Inventory Setups & Hotkeys, Practice & Actions, Replays, RuneLite & Settings, and Info).
 - **Gameplay-framed modals:** Constrained portaled overlays (`DeathModal`, `VictoryModal`, `EscapeMenuModal`, `ScenarioBuilderModal`, etc.) to the gameplay viewport inset (`html.rl-shell-active`) so the RuneLite titlebar and sidebar stay visible and interactive on death/pause screens.
 
@@ -88,15 +97,23 @@ npm run desktop
 
 ### Building Standalone Windows Executables
 
-```bash
-npm run dist:win
-```
+- **Cache-free public release build (for GitHub Releases — bundles zero Jagex assets):**
+  ```bash
+  npm run dist:win:public
+  ```
+  Outputs to `release-public/` (git-ignored) and runs an automatic `app.asar` audit confirming zero Jagex cache, sprite, font, or item-icon files are packaged:
+  - `release-public/RuneLite-Combat-Sim-Portable.exe` — single-file cache-free portable executable (runs first-launch setup automatically)
+  - `release-public/win-unpacked/RuneLite Combat Sim.exe` — unpacked cache-free folder
 
-Outputs self-contained Windows x64 builds into `release/` (git-ignored):
-- `release/RuneLite-Combat-Sim-Portable.exe` — single-file portable executable
-- `release/win-unpacked/RuneLite Combat Sim.exe` — unpacked executable folder
+- **Self-contained local build (bundles local `npm run setup` assets for private offline use):**
+  ```bash
+  npm run dist:win
+  ```
+  Outputs to `release/` (git-ignored):
+  - `release/RuneLite-Combat-Sim-Portable.exe` — single-file portable executable
+  - `release/win-unpacked/RuneLite Combat Sim.exe` — unpacked executable folder
 
-User settings, hotkeys, tile markers, and saved scenarios persist in `%APPDATA%\scimgg` across rebuilds and when moving the portable `.exe`.
+User settings, hotkeys, tile markers, runtime assets, and saved scenarios persist in `%APPDATA%\scimgg` across rebuilds and when moving the portable `.exe`.
 
 ## Verification
 

@@ -34,3 +34,16 @@ contextBridge.exposeInMainWorld('runeliteDesktop', {
   getInitialRuneliteImport: () => ipcRenderer.invoke('rl:profile:getInitial'),
   getRuneliteInventorySetups: () => ipcRenderer.invoke('rl:profile:getInventorySetups'),
 });
+
+contextBridge.exposeInMainWorld('runeliteSetup', {
+  getStatus: () => ipcRenderer.invoke('rl:setup:getStatus'),
+  start: (options) => ipcRenderer.invoke('rl:setup:start', options),
+  cancel: () => ipcRenderer.invoke('rl:setup:cancel'),
+  pickLocalZip: () => ipcRenderer.invoke('rl:setup:pickLocalZip'),
+  launchApp: () => ipcRenderer.invoke('rl:setup:launchApp'),
+  onEvent: (callback) => {
+    const listener = (_event, payload) => callback(payload);
+    ipcRenderer.on('rl:setup:event', listener);
+    return () => ipcRenderer.removeListener('rl:setup:event', listener);
+  },
+});

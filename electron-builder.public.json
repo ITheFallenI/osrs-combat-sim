@@ -1,0 +1,31 @@
+{
+  "appId": "com.osrscombatsim.runelite",
+  "productName": "RuneLite Combat Sim",
+  "asar": true,
+  "directories": {
+    "output": "release-public"
+  },
+  "files": [
+    "dist-cachefree/**/*",
+    "electron/**/*.cjs",
+    "electron/setup.html",
+    "electron/generated/**/*",
+    "!node_modules/**/*"
+  ],
+  "win": {
+    "icon": "electron/icon.ico",
+    "target": [
+      {
+        "target": "dir",
+        "arch": ["x64"]
+      },
+      {
+        "target": "portable",
+        "arch": ["x64"]
+      }
+    ]
+  },
+  "portable": {
+    "artifactName": "RuneLite-Combat-Sim-Portable.exe"
+  }
+}

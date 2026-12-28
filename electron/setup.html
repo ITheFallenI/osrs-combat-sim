@@ -1,0 +1,549 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>RuneLite Combat Sim — First-Time Asset Setup</title>
+    <style>
+      :root {
+        --rl-titlebar: #1e1e1e;
+        --rl-bg: #242424;
+        --rl-panel: #2b2b2b;
+        --rl-panel-dark: #1d1d1d;
+        --rl-border: #3c3c3c;
+        --rl-orange: #dc8a00;
+        --rl-orange-hi: #f5a623;
+        --rl-text: #e6e6e6;
+        --rl-muted: #9e9e9e;
+        --rl-green: #4caf50;
+        --rl-red: #e55353;
+      }
+
+      * {
+        box-sizing: border-box;
+        margin: 0;
+        padding: 0;
+      }
+
+      html,
+      body {
+        width: 100%;
+        height: 100%;
+        overflow: hidden;
+        background: var(--rl-bg);
+        color: var(--rl-text);
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+        font-size: 13px;
+        user-select: none;
+      }
+
+      .shell {
+        display: flex;
+        flex-direction: column;
+        width: 100%;
+        height: 100%;
+        border: 1px solid #121212;
+      }
+
+      .titlebar {
+        height: 28px;
+        background: var(--rl-titlebar);
+        border-bottom: 1px solid #121212;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding-left: 8px;
+        -webkit-app-region: drag;
+        flex-shrink: 0;
+      }
+
+      .titlebar-left {
+        display: flex;
+        align-items: center;
+        gap: 7px;
+      }
+
+      .titlebar-left img {
+        width: 16px;
+        height: 16px;
+      }
+
+      .titlebar-title {
+        font-size: 12px;
+        font-weight: 600;
+        color: #d8d8d8;
+      }
+
+      .titlebar-actions {
+        display: flex;
+        height: 100%;
+        -webkit-app-region: no-drag;
+      }
+
+      .tb-btn {
+        width: 36px;
+        height: 100%;
+        border: none;
+        background: transparent;
+        color: #c8c8c8;
+        font-size: 13px;
+        cursor: pointer;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
+
+      .tb-btn:hover {
+        background: #333333;
+        color: #ffffff;
+      }
+
+      .tb-btn.close:hover {
+        background: #c42b1c;
+        color: #ffffff;
+      }
+
+      .main {
+        flex: 1;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 24px;
+        overflow-y: auto;
+      }
+
+      .card {
+        width: 100%;
+        max-width: 580px;
+        background: var(--rl-panel);
+        border: 1px solid var(--rl-border);
+        border-radius: 6px;
+        padding: 22px 24px;
+        display: flex;
+        flex-direction: column;
+        gap: 16px;
+      }
+
+      .header {
+        display: flex;
+        align-items: center;
+        gap: 14px;
+      }
+
+      .header img {
+        width: 44px;
+        height: 44px;
+        flex-shrink: 0;
+      }
+
+      .header h1 {
+        font-size: 17px;
+        font-weight: 700;
+        color: #ffffff;
+        margin-bottom: 3px;
+      }
+
+      .header p {
+        font-size: 12px;
+        color: var(--rl-muted);
+        line-height: 1.45;
+      }
+
+      .notice {
+        background: var(--rl-panel-dark);
+        border: 1px solid #353535;
+        border-left: 3px solid var(--rl-orange);
+        border-radius: 4px;
+        padding: 10px 12px;
+        font-size: 12px;
+        color: #cccccc;
+        line-height: 1.5;
+      }
+
+      .notice code {
+        color: #f3c267;
+        font-family: Consolas, "Courier New", monospace;
+        font-size: 11.5px;
+      }
+
+      .progress-block {
+        display: flex;
+        flex-direction: column;
+        gap: 7px;
+      }
+
+      .progress-top {
+        display: flex;
+        justify-content: space-between;
+        align-items: baseline;
+        gap: 12px;
+      }
+
+      .progress-label {
+        font-weight: 600;
+        color: #ffffff;
+      }
+
+      .progress-pct {
+        font-family: Consolas, "Courier New", monospace;
+        font-size: 12px;
+        color: var(--rl-orange-hi);
+        font-weight: 700;
+      }
+
+      .progress-track {
+        width: 100%;
+        height: 10px;
+        background: #171717;
+        border: 1px solid #383838;
+        border-radius: 3px;
+        overflow: hidden;
+      }
+
+      .progress-fill {
+        height: 100%;
+        width: 0%;
+        background: linear-gradient(90deg, var(--rl-orange), var(--rl-orange-hi));
+        transition: width 140ms ease-out;
+      }
+
+      .progress-detail {
+        font-size: 12px;
+        color: var(--rl-muted);
+        min-height: 18px;
+      }
+
+      .steps {
+        list-style: none;
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        background: var(--rl-panel-dark);
+        border: 1px solid #333333;
+        border-radius: 4px;
+        padding: 10px 12px;
+      }
+
+      .step {
+        display: flex;
+        align-items: center;
+        gap: 9px;
+        font-size: 12px;
+        color: var(--rl-muted);
+      }
+
+      .step .dot {
+        width: 16px;
+        text-align: center;
+        font-weight: 700;
+        flex-shrink: 0;
+      }
+
+      .step.active {
+        color: #ffffff;
+        font-weight: 600;
+      }
+
+      .step.active .dot {
+        color: var(--rl-orange-hi);
+      }
+
+      .step.done {
+        color: #b7d7b9;
+      }
+
+      .step.done .dot {
+        color: var(--rl-green);
+      }
+
+      .error-box {
+        display: none;
+        background: #2e1818;
+        border: 1px solid #6b2b2b;
+        border-radius: 4px;
+        padding: 10px 12px;
+        color: #ffb8b8;
+        font-size: 12px;
+        line-height: 1.45;
+        word-break: break-word;
+      }
+
+      .error-box.visible {
+        display: block;
+      }
+
+      .actions {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        flex-wrap: wrap;
+      }
+
+      .actions-right {
+        display: flex;
+        gap: 8px;
+      }
+
+      .btn {
+        border: 1px solid #484848;
+        background: #353535;
+        color: #ececec;
+        border-radius: 4px;
+        padding: 7px 13px;
+        font-size: 12px;
+        font-weight: 600;
+        cursor: pointer;
+      }
+
+      .btn:hover:not(:disabled) {
+        background: #424242;
+      }
+
+      .btn:disabled {
+        opacity: 0.45;
+        cursor: not-allowed;
+      }
+
+      .btn-primary {
+        background: var(--rl-orange);
+        border-color: #b57100;
+        color: #111111;
+      }
+
+      .btn-primary:hover:not(:disabled) {
+        background: var(--rl-orange-hi);
+      }
+
+      .footer-meta {
+        font-size: 11px;
+        color: #828282;
+        display: flex;
+        justify-content: space-between;
+        gap: 10px;
+      }
+
+      .link-btn {
+        background: none;
+        border: none;
+        color: var(--rl-orange-hi);
+        cursor: pointer;
+        font-size: 11px;
+        text-decoration: underline;
+        padding: 0;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="shell">
+      <div class="titlebar">
+        <div class="titlebar-left">
+          <img src="/assets/runelite/runelite_16.png" alt="" />
+          <span class="titlebar-title">RuneLite Combat Sim — First-Time Asset Setup</span>
+        </div>
+        <div class="titlebar-actions">
+          <button class="tb-btn" id="btn-min" title="Minimize">&#x2014;</button>
+          <button class="tb-btn close" id="btn-close" title="Close">&#x2715;</button>
+        </div>
+      </div>
+
+      <div class="main">
+        <div class="card">
+          <div class="header">
+            <img src="/assets/runelite/runelite_128.png" alt="RuneLite" />
+            <div>
+              <h1>First-Time Game Asset Setup</h1>
+              <p>One-time setup — future launches open straight into the simulator.</p>
+            </div>
+          </div>
+
+          <div class="notice">
+            This public release ships <strong>zero Jagex game assets</strong>. It downloads the pinned OpenRS2 OSRS
+            cache (<code>2772</code>, ~203 MB) and RuneLite HD healthbars directly to your PC, verifies SHA-256 hashes,
+            extracts sprites &amp; pixel fonts, trims the runtime cache to ~22 MB in
+            <code id="target-dir">%APPDATA%\scimgg\runtime-assets</code>, and deletes the temporary zip. Item icons
+            cache automatically on demand.
+          </div>
+
+          <div class="progress-block">
+            <div class="progress-top">
+              <span class="progress-label" id="progress-label">Preparing setup…</span>
+              <span class="progress-pct" id="progress-pct">0%</span>
+            </div>
+            <div class="progress-track">
+              <div class="progress-fill" id="progress-fill"></div>
+            </div>
+            <div class="progress-detail" id="progress-detail">Connecting to OpenRS2 Archive…</div>
+          </div>
+
+          <ul class="steps" id="step-list">
+            <li class="step" data-step="download-cache"><span class="dot">○</span>Download &amp; verify OpenRS2 cache 2772</li>
+            <li class="step" data-step="read-cache"><span class="dot">○</span>Open cache tables &amp; Bzip2 decoder</li>
+            <li class="step" data-step="sprites"><span class="dot">○</span>Extract 1,740 interface sprites &amp; click crosses</li>
+            <li class="step" data-step="fonts"><span class="dot">○</span>Generate RuneScape pixel fonts</li>
+            <li class="step" data-step="inferno-map"><span class="dot">○</span>Bake Inferno arena terrain map</li>
+            <li class="step" data-step="pack-cache"><span class="dot">○</span>Pack trimmed 3D combat cache</li>
+            <li class="step" data-step="healthbars"><span class="dot">○</span>Download &amp; verify RuneLite HD healthbars</li>
+          </ul>
+
+          <div class="error-box" id="error-box"></div>
+
+          <div class="actions">
+            <button class="btn" id="btn-local-zip" title="Choose an already-downloaded openrs2-2772-disk.zip">
+              Use Local disk.zip…
+            </button>
+            <div class="actions-right">
+              <button class="btn" id="btn-cancel">Cancel</button>
+              <button class="btn btn-primary" id="btn-retry" style="display: none">Retry Setup</button>
+            </div>
+          </div>
+
+          <div class="footer-meta">
+            <span>Pinned cache: OpenRS2 #2772 (OSRS build 242)</span>
+            <button class="link-btn" id="btn-openrs2">archive.openrs2.org</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <script>
+      const STEP_ORDER = [
+        'download-cache',
+        'read-cache',
+        'sprites',
+        'fonts',
+        'inferno-map',
+        'pack-cache',
+        'healthbars',
+      ];
+
+      const labelEl = document.getElementById('progress-label');
+      const pctEl = document.getElementById('progress-pct');
+      const fillEl = document.getElementById('progress-fill');
+      const detailEl = document.getElementById('progress-detail');
+      const errorEl = document.getElementById('error-box');
+      const targetDirEl = document.getElementById('target-dir');
+      const btnCancel = document.getElementById('btn-cancel');
+      const btnRetry = document.getElementById('btn-retry');
+      const btnLocalZip = document.getElementById('btn-local-zip');
+
+      let running = false;
+
+      document.getElementById('btn-min').addEventListener('click', () => window.runeliteDesktop?.minimize());
+      document.getElementById('btn-close').addEventListener('click', () => window.runeliteDesktop?.close());
+      document
+        .getElementById('btn-openrs2')
+        .addEventListener('click', () => window.runeliteDesktop?.openExternal('https://archive.openrs2.org/'));
+
+      function updateStepVisuals(activeStepId, allDone = false) {
+        const activeIdx = allDone ? STEP_ORDER.length : STEP_ORDER.indexOf(activeStepId);
+        document.querySelectorAll('#step-list .step').forEach((li) => {
+          const id = li.getAttribute('data-step');
+          const idx = STEP_ORDER.indexOf(id);
+          const dot = li.querySelector('.dot');
+          li.classList.remove('active', 'done');
+          if (idx < activeIdx) {
+            li.classList.add('done');
+            dot.textContent = '✓';
+          } else if (idx === activeIdx && !allDone) {
+            li.classList.add('active');
+            dot.textContent = '▸';
+          } else {
+            dot.textContent = '○';
+          }
+        });
+      }
+
+      function setRunningState(isRunning) {
+        running = isRunning;
+        btnCancel.disabled = !isRunning;
+        btnLocalZip.disabled = isRunning;
+        btnRetry.style.display = isRunning ? 'none' : 'inline-block';
+      }
+
+      function showError(message) {
+        errorEl.textContent = message;
+        errorEl.classList.add('visible');
+        setRunningState(false);
+      }
+
+      function clearError() {
+        errorEl.textContent = '';
+        errorEl.classList.remove('visible');
+      }
+
+      async function beginSetup(localCacheZipPath) {
+        clearError();
+        setRunningState(true);
+        updateStepVisuals('download-cache');
+        labelEl.textContent = 'Starting setup…';
+        detailEl.textContent = localCacheZipPath ? `Using ${localCacheZipPath}` : 'Connecting to OpenRS2 Archive…';
+        pctEl.textContent = '0%';
+        fillEl.style.width = '0%';
+        try {
+          await window.runeliteSetup.start(localCacheZipPath ? { localCacheZipPath } : {});
+        } catch (err) {
+          showError(err && err.message ? err.message : String(err));
+        }
+      }
+
+      btnCancel.addEventListener('click', async () => {
+        if (!running) return;
+        btnCancel.disabled = true;
+        detailEl.textContent = 'Canceling…';
+        await window.runeliteSetup.cancel();
+      });
+
+      btnRetry.addEventListener('click', () => {
+        void beginSetup();
+      });
+
+      btnLocalZip.addEventListener('click', async () => {
+        if (running) return;
+        const picked = await window.runeliteSetup.pickLocalZip();
+        if (picked) {
+          void beginSetup(picked);
+        }
+      });
+
+      window.runeliteSetup.onEvent((event) => {
+        if (!event) return;
+        if (event.type === 'progress' && event.progress) {
+          const p = event.progress;
+          labelEl.textContent = p.label || '';
+          detailEl.textContent = p.detail || '';
+          const pct = Math.max(0, Math.min(100, Math.round(p.percent || 0)));
+          pctEl.textContent = `${pct}%`;
+          fillEl.style.width = `${pct}%`;
+          updateStepVisuals(p.stepId, p.stepId === 'finalize');
+        } else if (event.type === 'done') {
+          updateStepVisuals('finalize', true);
+          labelEl.textContent = 'Assets ready — launching RuneLite Combat Sim…';
+          pctEl.textContent = '100%';
+          fillEl.style.width = '100%';
+          btnCancel.disabled = true;
+          btnLocalZip.disabled = true;
+          btnRetry.style.display = 'none';
+          setTimeout(() => {
+            void window.runeliteSetup.launchApp();
+          }, 350);
+        } else if (event.type === 'error') {
+          labelEl.textContent = 'Setup paused';
+          showError(event.message || 'Unknown setup error.');
+        }
+      });
+
+      (async () => {
+        const status = await window.runeliteSetup.getStatus();
+        if (status?.runtimeAssetsDir) {
+          targetDirEl.textContent = status.runtimeAssetsDir;
+        }
+        if (status?.ready) {
+          await window.runeliteSetup.launchApp();
+          return;
+        }
+        void beginSetup();
+      })();
+    </script>
+  </body>
+</html>
