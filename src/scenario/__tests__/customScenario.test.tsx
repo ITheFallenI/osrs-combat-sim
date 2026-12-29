@@ -26,11 +26,13 @@ import { COLOSSEUM_SPAWN_PRESETS } from '../colosseumPresets';
 import {
   COLOSSEUM_CUSTOM_SCENARIO_KEY,
   COLOSSEUM_PILLARS,
+  COLOSSEUM_SCENARIO_PALETTE,
   type CustomScenarioConfig,
   createDefaultScenario,
   hasScenarioLineOfSight,
   hasScenarioLineOfSightToNpc,
   INFERNO_CUSTOM_SCENARIO_KEY,
+  isManticorePrecharged,
   isScenarioFootprintValid,
   isScenarioTileWalkable,
   parseCustomScenario,
@@ -313,11 +315,26 @@ describe('Custom Scenario Builder (Colosseum & Inferno)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Nudge east' }));
     expect(latest.value.placements[0]).toMatchObject({ x: 31, y: 30 });
 
-    // Cycle Manticore orbs (uncharged -> charged_ranged -> charged_magic)
+    // Cycle Manticore orbs keeps it uncharged by default (uncharged -> uncharged_ranged -> uncharged_magic)
+    fireEvent.click(screen.getByRole('button', { name: 'Cycle Orbs' }));
+    expect(latest.value.placements[0]?.manticoreMode).toBe('uncharged_ranged');
+    fireEvent.click(screen.getByRole('button', { name: 'Cycle Orbs' }));
+    expect(latest.value.placements[0]?.manticoreMode).toBe('uncharged_magic');
+
+    // Explicit Pre-charged toggle opts into charged mode while preserving orb order, and back off
+    const prechargeBox = screen.getByLabelText(/Pre-charged/);
+    fireEvent.click(prechargeBox);
+    expect(latest.value.placements[0]?.manticoreMode).toBe('charged_magic');
     fireEvent.click(screen.getByRole('button', { name: 'Cycle Orbs' }));
     expect(latest.value.placements[0]?.manticoreMode).toBe('charged_ranged');
-    fireEvent.click(screen.getByRole('button', { name: 'Cycle Orbs' }));
-    expect(latest.value.placements[0]?.manticoreMode).toBe('charged_magic');
+    fireEvent.click(screen.getByLabelText(/Pre-charged/));
+    expect(latest.value.placements[0]?.manticoreMode).toBe('uncharged_ranged');
+
+    // Fine-grained ±1 spawn delay steppers adjust by 1 tick
+    fireEvent.click(screen.getByRole('button', { name: 'Increase spawn delay by 1 tick' }));
+    expect(latest.value.placements[0]?.spawnDelayTicks).toBe(1);
+    fireEvent.click(screen.getByRole('button', { name: 'Decrease spawn delay by 1 tick' }));
+    expect(latest.value.placements[0]?.spawnDelayTicks).toBeUndefined();
 
     // Duplicate the Manticore
     fireEvent.click(screen.getByRole('button', { name: 'Duplicate' }));
@@ -328,6 +345,114 @@ describe('Custom Scenario Builder (Colosseum & Inferno)', () => {
     expect(latest.value.placements).toHaveLength(1);
     fireEvent.click(screen.getByRole('button', { name: /Redo/ }));
     expect(latest.value.placements).toHaveLength(2);
+  });
+
+  it('spawns palette Range-first and Mage-first Manticores uncharged so Ranger + Lion Double South naturally off-ticks', () => {
+    const paletteR = COLOSSEUM_SCENARIO_PALETTE.find((e) => e.paletteId === 'col_manticore_r')!;
+    const paletteM = COLOSSEUM_SCENARIO_PALETTE.find((e) => e.paletteId === 'col_manticore_m')!;
+    expect(paletteR.manticoreMode).toBe('uncharged_ranged');
+    expect(paletteM.manticoreMode).toBe('uncharged_magic');
+    expect(isManticorePrecharged(paletteR.manticoreMode)).toBe(false);
+    expect(isManticorePrecharged(paletteM.manticoreMode)).toBe(false);
+
+    // Double South: Front Manticore (29,31, Range-first from palette) + Back Javelin (32,27) running NW on T0.
+    // Must spawn UNCHARGED (0 held orbs at tick 0), charge at T0+10 (tick 11), throw at T0+16/+17/+18 (ticks 17/18/19)
+    // with Range -> Mage -> Melee, cleanly off-ticked from Javelin at T0+9/+14/+19 (ticks 10/15/20)!
+    const scenario: CustomScenarioConfig = {
+      version: 1,
+      arena: 'colosseum',
+      playerTile: [23, 36],
+      placements: [
+        { id: 'm1', kind: 'manticore', x: 29, y: 31, manticoreMode: paletteR.manticoreMode },
+        { id: 'j1', kind: 'javelinColossus', x: 32, y: 27 },
+      ],
+      countdownSeconds: 3,
+    };
+    const serialized = serializeCustomScenario(scenario);
+    expect(parseCustomScenario(serialized, 'colosseum')?.placements[0]?.manticoreMode).toBe('uncharged_ranged');
+
+    const engine = new SimulationEngine({
+      encounter: new SolHereditEncounter(42),
+      mechanics: {
+        infiniteHealth: true,
+        [COLOSSEUM_START_WAVE_KEY]: '10',
+        [COLOSSEUM_CUSTOM_SCENARIO_KEY]: serialized,
+      },
+    });
+    installColosseumPillarArena();
+
+    // Uncharged at tick 0 -> zero hovering orbs
+    const snap0 = engine.getState();
+    expect(snap0.encounter.kind).toBe('sol_heredit');
+    if (snap0.encounter.kind === 'sol_heredit') {
+      expect(snap0.encounter.visuals.heldOrbs ?? []).toHaveLength(0);
+    }
+
+    const attackLog = new Map<number, string[]>();
+    const animLog = new Map<number, string[]>();
+    for (let tick = 1; tick <= 22; tick++) {
+      engine.advanceTick([23, 43]);
+      const evs = engine.getLastTickEvents();
+      const attacks = evs
+        .filter((e) => e.type === 'attack_started' && e.sourceId !== 'player')
+        .map((e) => {
+          const a = e as { sourceId: string; style: string };
+          return `${a.sourceId.includes('manticore') ? 'mant' : 'jav'}:${a.style}`;
+        });
+      if (attacks.length > 0) attackLog.set(tick, attacks);
+      const anims = visualAnimationsOf(engine).map(
+        (a) => `${a.actorId.includes('manticore') ? 'mant' : 'jav'}:${a.clipId}`,
+      );
+      if (anims.length > 0) animLog.set(tick, anims);
+    }
+
+    // Never attacks early on T0+3..T0+8 (ticks 4..9); Javelin opens at T0+9 (tick 10)
+    expect(attackLog.get(4)).toBeUndefined();
+    expect(attackLog.get(7)).toBeUndefined();
+    expect(attackLog.get(10)).toEqual(['jav:range']);
+    expect(animLog.get(11)).toEqual(['mant:charge']);
+    expect(attackLog.get(15)).toEqual(['jav:range']);
+    // Deterministic Range -> Mage -> Melee throw on ticks 17, 18, 19 — completely off-tick from Javelin on 15 and 20!
+    expect(attackLog.get(17)).toEqual(['mant:range']);
+    expect(attackLog.get(18)).toEqual(['mant:magic']);
+    expect(attackLog.get(19)).toEqual(['mant:melee']);
+    expect(attackLog.get(20)).toEqual(['jav:range']);
+
+    // Verify Mage-first palette Manticore (uncharged_magic) also spawns uncharged and throws Mage -> Range -> Melee
+    const magicEngine = new SimulationEngine({
+      encounter: new SolHereditEncounter(42),
+      mechanics: {
+        infiniteHealth: true,
+        [COLOSSEUM_START_WAVE_KEY]: '10',
+        [COLOSSEUM_CUSTOM_SCENARIO_KEY]: serializeCustomScenario({
+          version: 1,
+          arena: 'colosseum',
+          playerTile: [23, 36],
+          placements: [
+            { id: 'm1', kind: 'manticore', x: 29, y: 31, manticoreMode: paletteM.manticoreMode },
+            { id: 'j1', kind: 'javelinColossus', x: 32, y: 27 },
+          ],
+          countdownSeconds: 3,
+        }),
+      },
+    });
+    installColosseumPillarArena();
+    const magicAttacks = new Map<number, string[]>();
+    for (let tick = 1; tick <= 20; tick++) {
+      magicEngine.advanceTick([23, 43]);
+      const attacks = magicEngine
+        .getLastTickEvents()
+        .filter((e) => e.type === 'attack_started' && e.sourceId !== 'player')
+        .map((e) => {
+          const a = e as { sourceId: string; style: string };
+          return `${a.sourceId.includes('manticore') ? 'mant' : 'jav'}:${a.style}`;
+        });
+      if (attacks.length > 0) magicAttacks.set(tick, attacks);
+    }
+    expect(magicAttacks.get(17)).toEqual(['mant:magic']);
+    expect(magicAttacks.get(18)).toEqual(['mant:range']);
+    expect(magicAttacks.get(19)).toEqual(['mant:melee']);
+    expect(magicAttacks.get(20)).toEqual(['jav:range']);
   });
 
   it('re-applies setMechanicsConfig at tick 0 on SimulationEngine without duplicate pillar/NPC errors (Inferno & Colosseum)', () => {

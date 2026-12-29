@@ -418,7 +418,7 @@ export class ColosseumWaveRun {
       const firstStyle =
         mode === 'uncharged_magic' || mode === 'charged_magic'
           ? 'magic'
-          : mode === 'charged_ranged'
+          : mode === 'uncharged_ranged' || mode === 'charged_ranged'
             ? 'ranged'
             : this.manticoreFirstStyle;
       const precharged = mode === 'charged_ranged' || mode === 'charged_magic';

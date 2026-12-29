@@ -38,7 +38,7 @@ import { ENCOUNTER_CORE_MODULES, encounterControlsForKind, encounterModuleForKin
 import { encounterSetupStage } from '../../encounters/practiceChrome';
 import { encounterRegistry } from '../../encounters/registry';
 import * as engineFactory from '../../encounters/simulationEngineFactory';
-import { serializeColosseumRetry } from '../../encounters/solHeredit/controls';
+import { COLOSSEUM_START_WAVE_KEY, serializeColosseumRetry } from '../../encounters/solHeredit/controls';
 import { SolHereditEncounter } from '../../encounters/solHeredit/SolHereditEncounter';
 import type { SolHereditPublicState } from '../../encounters/solHeredit/snapshot';
 import { VERZIK_PHASE_THREE_ID, VERZIK_TORNADO_ID } from '../../encounters/verzik/constants';
@@ -49,6 +49,7 @@ import { runSyntheticInput } from '../../input/inputProvenance';
 import { diffResumableState } from '../../replay/resumableState';
 import type { CacheInfo } from '../../rs/cache/CacheInfo';
 import { ObjType } from '../../rs/config/objtype/ObjType';
+import { COLOSSEUM_CUSTOM_SCENARIO_KEY, serializeCustomScenario } from '../../scenario/customScenario';
 import { enqueueEnginePendingHit } from '../../test/helpers/pendingHits';
 import { skipWithoutSetup } from '../../test/helpers/setupAssets';
 import { tickBus } from '../../tutorial/runtime/tickBus';
@@ -4690,6 +4691,55 @@ describe('useSimulationWiring start-of-fight countdown', () => {
     advanceFrame(deadline + tickMs);
     expect(engine.currentTick).toBe(2);
     expect(recording(result).frames.map((frame) => frame.startMs)).toEqual([0, 1, 601]);
+  });
+
+  it('opens a full tick interval at GO for custom scenarios so reacting on GO lands on tick 1 (T0)', () => {
+    const customMechanics: MechanicsConfig = {
+      ...params.activeMechanicsConfig,
+      [COLOSSEUM_START_WAVE_KEY]: '10',
+      [COLOSSEUM_CUSTOM_SCENARIO_KEY]: serializeCustomScenario({
+        version: 1,
+        arena: 'colosseum',
+        playerTile: [23, 36],
+        placements: [
+          { id: 'm1', kind: 'manticore', x: 29, y: 31, manticoreMode: 'uncharged_ranged' },
+          { id: 'j1', kind: 'javelinColossus', x: 32, y: 27 },
+        ],
+        countdownSeconds: 3,
+      }),
+    };
+    const engine = new SimulationEngine({
+      encounter: new SolHereditEncounter(42),
+      mechanics: customMechanics,
+    });
+    const view = renderHook((props: Parameters<typeof useSimulationWiring>[0]) => useSimulationWiring(props), {
+      initialProps: {
+        ...params,
+        activeMechanicsConfig: customMechanics,
+        fightStartCountdownTicks: 5,
+        sceneState: { kind: 'encounter', encounterKind: 'sol_heredit' },
+      },
+    });
+    act(() => view.result.current.setEngine(engine));
+    nowMs = 1000;
+    act(() => view.result.current.handleReset());
+    expect(view.result.current.fightStartCountdownPhase).toBe('holding');
+
+    // GO releases at 1000 + 5 * 600 = 4000ms: tick 1 must NOT fire synchronously at 0ms.
+    advanceFrame(4000);
+    expect(view.result.current.fightStartCountdownPhase).toBe('released');
+    expect(engine.currentTick).toBe(0);
+
+    // Player reacts 200ms after GO and clicks NW pillar (23, 43); lands cleanly on tick 1 (T0) at 4600ms!
+    nowMs = 4200;
+    act(() => {
+      view.result.current.targetTileRef.current = [23, 43];
+    });
+    advanceFrame(4599);
+    expect(engine.currentTick).toBe(0);
+    advanceFrame(4600);
+    expect(engine.currentTick).toBe(1);
+    expect(engine.getState().playerPosition).toEqual([23, 38]);
   });
 
   it('keeps the one-shot release under StrictMode effect setup and cleanup', () => {

@@ -43,8 +43,17 @@ export type InfernoScenarioNpcKind = 'nibbler' | 'bat' | 'blob' | 'meleer' | 'ra
 
 export type ScenarioNpcKind = ColosseumScenarioNpcKind | InfernoScenarioNpcKind;
 
-export type ManticoreScenarioMode = 'uncharged' | 'uncharged_magic' | 'charged_ranged' | 'charged_magic';
+export type ManticoreScenarioMode =
+  | 'uncharged'
+  | 'uncharged_ranged'
+  | 'uncharged_magic'
+  | 'charged_ranged'
+  | 'charged_magic';
 export type ManticoreWaveFirstStyle = 'ranged' | 'magic' | 'random';
+
+export function isManticorePrecharged(mode?: ManticoreScenarioMode): boolean {
+  return mode === 'charged_ranged' || mode === 'charged_magic';
+}
 
 export interface ScenarioPlacement {
   readonly id: string;
@@ -140,7 +149,7 @@ export const COLOSSEUM_SCENARIO_PALETTE: readonly ScenarioNpcCatalogEntry[] = [
     shortLabel: 'Mant',
     size: 3,
     color: '#b854ff',
-    manticoreMode: 'charged_ranged',
+    manticoreMode: 'uncharged_ranged',
     orbs: ['melee', 'magic', 'ranged'],
   },
   {
@@ -151,7 +160,7 @@ export const COLOSSEUM_SCENARIO_PALETTE: readonly ScenarioNpcCatalogEntry[] = [
     shortLabel: 'Mant',
     size: 3,
     color: '#b854ff',
-    manticoreMode: 'charged_magic',
+    manticoreMode: 'uncharged_magic',
     orbs: ['melee', 'ranged', 'magic'],
   },
   {
@@ -298,6 +307,14 @@ export function scenarioNpcCatalogEntry(
   if (kind === 'manticore' && manticoreMode) {
     const exact = all.find((e) => e.kind === kind && e.manticoreMode === manticoreMode);
     if (exact) return exact;
+    if (manticoreMode === 'charged_ranged') {
+      const base = all.find((e) => e.paletteId === 'col_manticore_r')!;
+      return { ...base, label: 'Manticore (Pre-Charged · Range → Mage)', manticoreMode: 'charged_ranged' };
+    }
+    if (manticoreMode === 'charged_magic') {
+      const base = all.find((e) => e.paletteId === 'col_manticore_m')!;
+      return { ...base, label: 'Manticore (Pre-Charged · Mage → Range)', manticoreMode: 'charged_magic' };
+    }
   }
   return all.find((e) => e.kind === kind) ?? COLOSSEUM_SCENARIO_PALETTE[0]!;
 }
@@ -524,7 +541,9 @@ const placementSchema = z.object({
   kind: z.string(),
   x: z.number().int(),
   y: z.number().int(),
-  manticoreMode: z.enum(['uncharged', 'uncharged_magic', 'charged_ranged', 'charged_magic']).optional(),
+  manticoreMode: z
+    .enum(['uncharged', 'uncharged_ranged', 'uncharged_magic', 'charged_ranged', 'charged_magic'])
+    .optional(),
   spawnDelayTicks: z.number().int().min(0).max(200).optional(),
 });
 

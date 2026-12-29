@@ -17,6 +17,7 @@ import {
   hasScenarioLineOfSight,
   hasScenarioLineOfSightToNpc,
   INFERNO_SCENARIO_PALETTE,
+  isManticorePrecharged,
   isScenarioFootprintValid,
   isScenarioPillarIntact,
   isScenarioTileWalkable,
@@ -75,7 +76,12 @@ export interface ScenarioBuilderModalProps {
 
 const TILE_PX = 14;
 const MAX_HISTORY = 50;
-const MANTICORE_CYCLE_ORDER: readonly ManticoreScenarioMode[] = ['uncharged', 'charged_ranged', 'charged_magic'];
+const MANTICORE_UNCHARGED_ORDER: readonly ManticoreScenarioMode[] = [
+  'uncharged',
+  'uncharged_ranged',
+  'uncharged_magic',
+];
+const MANTICORE_PRECHARGED_ORDER: readonly ManticoreScenarioMode[] = ['charged_ranged', 'charged_magic'];
 
 type ReinforcementPresetKey = 'none' | 'jaguar' | 'jaguar_shaman' | 'minotaur' | 'minotaur_shaman';
 
@@ -104,8 +110,25 @@ function reinforcementKeyOf(list?: readonly ColosseumWaveSpecies[]): Reinforceme
 }
 
 function nextManticoreMode(current?: ManticoreScenarioMode): ManticoreScenarioMode {
-  const idx = MANTICORE_CYCLE_ORDER.indexOf(current ?? 'uncharged');
-  return MANTICORE_CYCLE_ORDER[(idx + 1) % MANTICORE_CYCLE_ORDER.length]!;
+  if (isManticorePrecharged(current)) {
+    const idx = MANTICORE_PRECHARGED_ORDER.indexOf(current ?? 'charged_ranged');
+    return MANTICORE_PRECHARGED_ORDER[(idx + 1) % MANTICORE_PRECHARGED_ORDER.length]!;
+  }
+  const idx = MANTICORE_UNCHARGED_ORDER.indexOf(current ?? 'uncharged');
+  return MANTICORE_UNCHARGED_ORDER[(idx + 1) % MANTICORE_UNCHARGED_ORDER.length]!;
+}
+
+function toggleManticorePrechargedMode(current?: ManticoreScenarioMode): ManticoreScenarioMode {
+  switch (current) {
+    case 'charged_ranged':
+      return 'uncharged_ranged';
+    case 'charged_magic':
+      return 'uncharged_magic';
+    case 'uncharged_magic':
+      return 'charged_magic';
+    default:
+      return 'charged_ranged';
+  }
 }
 
 function findAdjacentValidTile(
@@ -308,6 +331,20 @@ export const ScenarioBuilderModal: React.FC<ScenarioBuilderModalProps> = ({
         ...scenario,
         placements: scenario.placements.map((p) =>
           p.id === id && p.kind === 'manticore' ? { ...p, manticoreMode: nextManticoreMode(p.manticoreMode) } : p,
+        ),
+      });
+    },
+    [scenario, commitChange],
+  );
+
+  const toggleManticorePrecharged = useCallback(
+    (id: string) => {
+      commitChange({
+        ...scenario,
+        placements: scenario.placements.map((p) =>
+          p.id === id && p.kind === 'manticore'
+            ? { ...p, manticoreMode: toggleManticorePrechargedMode(p.manticoreMode) }
+            : p,
         ),
       });
     },
@@ -1213,6 +1250,31 @@ export const ScenarioBuilderModal: React.FC<ScenarioBuilderModalProps> = ({
                           strokeWidth="1"
                         />
                       ))}
+                      {/* Pre-charged Manticore badge (only when explicitly toggled on) */}
+                      {p.kind === 'manticore' && isManticorePrecharged(p.manticoreMode) && (
+                        <g>
+                          <rect
+                            x={gx + 0.5}
+                            y={gy + ((p.spawnDelayTicks ?? 0) > 0 ? 10.5 : 0.5)}
+                            width={22}
+                            height={9.5}
+                            rx={1}
+                            fill="#261238"
+                            stroke="#b854ff"
+                            strokeWidth="0.6"
+                          />
+                          <text
+                            x={gx + 11.5}
+                            y={gy + ((p.spawnDelayTicks ?? 0) > 0 ? 17.6 : 7.6)}
+                            textAnchor="middle"
+                            fontSize="6.5"
+                            fontWeight="700"
+                            fill="#e1b2ff"
+                          >
+                            CHG
+                          </text>
+                        </g>
+                      )}
                       {/* Delayed spawn badge (+Xt) */}
                       {(p.spawnDelayTicks ?? 0) > 0 && (
                         <g>
@@ -1452,6 +1514,32 @@ export const ScenarioBuilderModal: React.FC<ScenarioBuilderModalProps> = ({
                             <strong style={{ color: '#f0b84c' }}>T+{selectedPlacement.spawnDelayTicks ?? 0}</strong>
                           </span>
                           <div className="rl-delay-btns">
+                            <button
+                              type="button"
+                              className="rl-btn rl-btn--sm"
+                              style={{ padding: '1px 5px', fontSize: 10 }}
+                              disabled={(selectedPlacement.spawnDelayTicks ?? 0) <= 0}
+                              onClick={() =>
+                                updatePlacementDelay(selectedPlacement.id, (selectedPlacement.spawnDelayTicks ?? 0) - 1)
+                              }
+                              aria-label="Decrease spawn delay by 1 tick"
+                              title="Spawn 1 tick earlier"
+                            >
+                              −
+                            </button>
+                            <button
+                              type="button"
+                              className="rl-btn rl-btn--sm"
+                              style={{ padding: '1px 5px', fontSize: 10 }}
+                              disabled={(selectedPlacement.spawnDelayTicks ?? 0) >= 200}
+                              onClick={() =>
+                                updatePlacementDelay(selectedPlacement.id, (selectedPlacement.spawnDelayTicks ?? 0) + 1)
+                              }
+                              aria-label="Increase spawn delay by 1 tick"
+                              title="Spawn 1 tick later"
+                            >
+                              +
+                            </button>
                             {[0, 3, 6, 66].map((ticks) => (
                               <button
                                 key={ticks}
@@ -1466,6 +1554,19 @@ export const ScenarioBuilderModal: React.FC<ScenarioBuilderModalProps> = ({
                             ))}
                           </div>
                         </div>
+                        {selectedPlacement.kind === 'manticore' && (
+                          <label
+                            className="rl-check-row rl-manticore-precharge-row"
+                            title="Start already charged with 3 orbs hovering (skips the authentic 10-tick Colosseum spot + charge cycle)"
+                          >
+                            <input
+                              type="checkbox"
+                              checked={isManticorePrecharged(selectedPlacement.manticoreMode)}
+                              onChange={() => toggleManticorePrecharged(selectedPlacement.id)}
+                            />
+                            Pre-charged (skips 10t charge)
+                          </label>
+                        )}
                         <div className="rl-btn-row">
                           {selectedPlacement.kind === 'manticore' && (
                             <button

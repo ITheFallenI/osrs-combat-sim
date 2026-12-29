@@ -316,6 +316,11 @@
   gap: 3px;
 }
 
+.rl-manticore-precharge-row {
+  font-size: 10.5px;
+  color: #d6b6ff;
+}
+
 .rl-placed-item__delay {
   color: #7cc4ff;
   font-weight: 600;

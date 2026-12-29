@@ -50,6 +50,11 @@ import { isSyntheticInput, runSyntheticInput } from '../input/inputProvenance';
 import type { FightStartCountdownPhase } from '../render/graphics/sceneObjectTypes';
 import type { ObjTypeLoader } from '../rs/config/objtype/ObjTypeLoader';
 import type { PlayerEquipment } from '../rs/model/PlayerModelLoader';
+import {
+  COLOSSEUM_CUSTOM_SCENARIO_KEY,
+  INFERNO_CUSTOM_SCENARIO_KEY,
+  parseCustomScenario,
+} from '../scenario/customScenario';
 import type { SeekBoundary } from '../training/driver';
 import type { LearnerInputPolicy, LearnerIntent } from '../training/host';
 import { TAKE_ACTION_TYPES, type TakeAction } from '../training/model';
@@ -281,6 +286,13 @@ interface LiveTickSchedule {
    * excluded from the tick, like suspended time, so it never makes the next tick late.
    */
   frozenRemainingMs: number | null;
+}
+
+function isCustomScenarioMechanics(mechanics: Readonly<Partial<MechanicsConfig>>): boolean {
+  return (
+    parseCustomScenario(mechanics[COLOSSEUM_CUSTOM_SCENARIO_KEY], 'colosseum') !== null ||
+    parseCustomScenario(mechanics[INFERNO_CUSTOM_SCENARIO_KEY], 'inferno') !== null
+  );
 }
 
 /** A countdown belongs to one starting boundary, even when Restart reuses the engine object. */
@@ -1821,8 +1833,9 @@ export function useSimulationWiring({
    *   The recorder freezes and resumes with it, so every tick's frame lasts exactly as long
    *   as the tick ran, short or long, and no paused time reaches the replay.
    * - A new recording normally starts a full tick from then. A genuine countdown release
-   *   instead runs tick 1 in that release turn for a fresh fight. A restored boundary opens a
-   *   full input interval at GO, without spending the next simulation tick before the player acts.
+   *   instead runs tick 1 in that release turn for a fresh fight. A restored boundary or a
+   *   custom Scenario Builder start opens a full input interval at GO, without spending tick 1
+   *   before the player reacts to GO (so clicking NW pillar on GO lands on T0).
    */
   useLayoutEffect(() => {
     if (
@@ -1870,10 +1883,15 @@ export function useSimulationWiring({
       countdownRelease &&
       replay.restoredPresentation?.engine === startEngine &&
       replay.restoredPresentation.tick === countdownRun.tick;
-    const countdownFirstTick = countdownRelease && !restoredRelease;
+    const customScenarioRelease =
+      countdownRelease &&
+      startEngine.currentTick === SIMULATION_START_TICK &&
+      isCustomScenarioMechanics(startEngine.getMechanicsConfig());
+    const fullIntervalRelease = restoredRelease || customScenarioRelease;
+    const countdownFirstTick = countdownRelease && !fullIntervalRelease;
     // This release owns the interval being scheduled now, not the eventual tick. Reinstalling
     // the loop during that interval must carry its remainder rather than spend GO again.
-    if (restoredRelease) consumedCountdownKeyRef.current = countdownKey;
+    if (fullIntervalRelease) consumedCountdownKeyRef.current = countdownKey;
     const remainingMs = countdownFirstTick
       ? 0
       : carried &&
