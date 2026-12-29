@@ -2111,12 +2111,14 @@ describe('GamePanel placement through a UI-scale change', () => {
   });
 });
 
-describe('prayer clickbox reliability', () => {
-  it('marks Protect from Melee with the full-cell hitbox class and prevents focus theft on mousedown', () => {
+describe('prayer input reliability', () => {
+  it('keeps the authentic 34x34 prayer button bounds and prevents focus theft on mousedown', () => {
     const onPrayerChange = vi.fn();
     renderPanel('prayer', { onPrayerChange });
     const meleeBtn = screen.getByRole('button', { name: 'Protect from Melee' });
-    expect(meleeBtn.classList.contains('prayer-slot-btn')).toBe(true);
+    expect(meleeBtn.style.width).toBe('34px');
+    expect(meleeBtn.style.height).toBe('34px');
+    expect(meleeBtn.classList.contains('prayer-slot-btn')).toBe(false);
 
     const event = mouseEvent('mousedown', { button: 0, clientX: 140, clientY: 145 }, 100);
     fireEvent(meleeBtn, event);

@@ -45,7 +45,7 @@ Grab the latest standalone portable `.exe` from **[GitHub Releases](https://gith
 - **Desktop ergonomics & input fixes:**
   - `Esc` opens an in-game pause/lobby menu (Resume, Retry/Restart, Return to Lobby, Switch Encounter, Scenario Builder, Inventory Setups, Settings, Shortcuts, Exit) after closing any active modal or search.
   - `Alt+F4` reliably closes the desktop app instead of being intercepted by the `F4` Equipment tab keybind.
-  - Seamless `37×37` prayer clickboxes eliminating the inter-slot dead gutters around Protect from Melee / Missiles / Magic, plus Prayer Reordering tab-switch and same-cell drag click fixes.
+  - Authentic OSRS `34×34` prayer clickboxes (preserving the live client's `3px` inter-slot gutters), plus Prayer Reordering tab-switch, same-cell drag click, and focus-theft fixes.
 
 ## Screenshots
 
@@ -85,7 +85,7 @@ This repository builds on upstream [Scim.GG](https://github.com/scimgg/scimgg) (
 ### 4. Desktop Ergonomics, Escape Menu & Prayer Input Fixes
 - **Escape pause/game menu (`src/components/RuneLiteShell/EscapeMenuModal.tsx`):** Pressing `Esc` closes any open modal/search/replay/armed spell first; when none is open, toggles a gameplay-framed pause menu (auto-pausing mid-fight) with Resume, Retry/Restart (`Ctrl+R`), Return to Lobby, Switch Encounter (`Ctrl+K`), Scenario Builder, Inventory Setups, RuneLite & Settings, Shortcuts, and Exit (`Alt+F4`).
 - **`Alt+F4` desktop exit (`electron/main.cjs`, `src/hooks/useGamePanelShortcuts.ts`):** Guarded F-key tab shortcuts against `Alt`/`Ctrl`/`Meta` modifiers so `F4` (Equipment) no longer swallows `Alt+F4`, and added a main-process `before-input-event` handler (plus `will-prevent-unload`) so `Alt+F4` cleanly closes the app even mid-fight.
-- **Prayer clickbox & Prayer Reordering fixes (`src/components/GamePanel/PrayerContent.tsx`, `PrayerContent.css`):** Expanded each `34×34` prayer button's hit target to its full `37×37` grid cell via `.prayer-slot-btn::after` (eliminating the `3px` logical / `4.5–6.5px` scaled inter-slot dead gutters around Protect from Melee / Missiles / Magic while keeping `PixelSpriteLayer` icons on exact whole pixels), prevented focus theft on prayer `mousedown`, normalized left-click via `pressedMouseButton(e)`, and fixed dropped clicks in Prayer Reordering mode on F-key tab-switch unmount and same-cell drag release (also reported upstream in [scimgg/scimgg#208](https://github.com/scimgg/scimgg/issues/208)).
+- **Prayer input & Prayer Reordering fixes (`src/components/GamePanel/PrayerContent.tsx`):** Preserves the live OSRS client's authentic `34×34` prayer buttons on a `37px` pitch (matching the real game's `3px` inter-slot gutters), prevents focus theft on prayer `mousedown`, normalizes left-click via `pressedMouseButton(e)`, and fixes dropped clicks in Prayer Reordering mode on F-key tab-switch unmount and same-cell drag release (see [scimgg/scimgg#208](https://github.com/scimgg/scimgg/issues/208)).
 
 ### 5. Automated Test Coverage Added
 - Added and expanded integration & unit test suites covering full `<App runeliteShell />` lifecycles (`RuneLiteAppIntegration.test.tsx`), RuneLite shell & Escape menu (`RuneLiteShell.test.tsx`), profile & v3 Inventory Setups parsing/equipping (`runeliteProfile.test.ts`, `inventorySetups.test.tsx`), Colosseum & Inferno custom scenario engine + builder interactions (`customScenario.test.tsx`), `Alt+F4` modifier guard (`useGamePanelShortcuts.test.ts`), and Protect from Melee clickbox / reorder-mode commit behavior (`GamePanel.test.tsx`).

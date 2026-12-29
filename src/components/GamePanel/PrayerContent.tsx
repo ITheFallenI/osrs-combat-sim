@@ -7,7 +7,6 @@ import { isLayoutKeyHeld } from '../../input/holdKeys';
 import { pressedMouseButton } from '../../input/mouseButton';
 import { PRAYER } from '../../resourcePack';
 import { THEME } from '../../theme';
-import './PrayerContent.css';
 import type { PrayerState } from '../../types/simulation';
 import { PRAYER_CATEGORIES, type PrayerType } from '../../types/simulation';
 import { unstretchedClientPoint } from '../../util/viewportBounds';
@@ -551,7 +550,6 @@ export const PrayerContent: React.FC<PrayerContentProps> = ({
             <button
               key={slot.icon}
               type="button"
-              className="prayer-slot-btn"
               data-prayer={slot.prayer}
               data-prayer-icon={slot.icon}
               aria-label={slot.label}
@@ -595,7 +593,6 @@ export const PrayerContent: React.FC<PrayerContentProps> = ({
                 top: pos.y,
                 width: BUTTON,
                 height: BUTTON,
-                overflow: 'visible',
                 background: 'transparent',
                 border: 'none',
                 borderRadius: 0,
