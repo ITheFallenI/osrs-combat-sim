@@ -61,6 +61,23 @@ import {
   clampDynamicLosWidth,
   type DynamicLineOfSightOptions,
 } from '../../types/dynamicLineOfSight';
+import {
+  clampPathMarkerFill,
+  clampPathMarkerWidth,
+  type PathMarkerOptions,
+} from '../../types/pathMarker';
+import {
+  clampRadiusMarkerCustom,
+  clampRadiusMarkerFill,
+  clampRadiusMarkerWidth,
+  type RadiusMarkersOptions,
+} from '../../types/radiusMarkers';
+import {
+  clampTargetTrueTileFill,
+  clampTargetTrueTileWidth,
+  resolveTargetTrueTileNpc,
+  type TargetTrueTileOptions,
+} from '../../types/targetTrueTile';
 import { clampTileGridWidth, type TileGridStyle } from '../../types/tileGrid';
 import type { TileIndicatorConfig, TileIndicatorStyle } from '../../types/tileIndicators';
 import { DEFAULT_TILE_INDICATOR_CONFIG } from '../../types/tileIndicators';
@@ -177,6 +194,8 @@ import {
   resolveNpcLosRange,
   resolvePlayerDynamicLosProfile,
 } from './dynamicLineOfSight';
+import { buildPathMask, computePathTiles } from './pathMarker';
+import { computeNpcRadiusMask, resolveNpcAttackRadius } from './radiusMarkers';
 import { buildTileGridMesh, tileGridMeshId } from './tileGridMesh';
 
 export interface GroundItemLoaderSource {
@@ -565,6 +584,10 @@ export class SceneCompositor {
   private cachedTileOutlines3DCommands: RenderCommand[] = [];
   private cachedDynamicLos3DKey = '';
   private cachedDynamicLos3DCommands: NpcMesh3DCommand[] = [];
+  private cachedPathMarker3DKey = '';
+  private cachedPathMarker3DCommands: NpcMesh3DCommand[] = [];
+  private cachedRadiusMarkers3DKey = '';
+  private cachedRadiusMarkers3DCommands: NpcMesh3DCommand[] = [];
   /** Render ids (primary NPC under its alias) whose models the hiding plugins left out of the last frame. */
   private hiddenNpcRenderIds: ReadonlySet<string> = new Set();
   /** The hiding plugins' verdict on the last frame's NPC models; see `resolveHiddenNpcModels`. */
@@ -1933,6 +1956,10 @@ export class SceneCompositor {
     this.cachedTileOutlines3DKey = '';
     this.cachedDynamicLos3DCommands.length = 0;
     this.cachedDynamicLos3DKey = '';
+    this.cachedPathMarker3DCommands.length = 0;
+    this.cachedPathMarker3DKey = '';
+    this.cachedRadiusMarkers3DCommands.length = 0;
+    this.cachedRadiusMarkers3DKey = '';
     this.playerAnimController = null;
     this.playerAnimationSystem = null;
     this.playerModelLoader = null;
@@ -2472,6 +2499,12 @@ export class SceneCompositor {
       if (ctx.options.dynamicLineOfSight) {
         this.buildDynamicLineOfSight3D(queue, ctx, ctx.options.dynamicLineOfSight);
       }
+      if (ctx.options.radiusMarkers) {
+        this.buildRadiusMarkers3D(queue, ctx, ctx.options.radiusMarkers);
+      }
+      if (ctx.options.pathMarker) {
+        this.buildPathMarker3D(queue, ctx, ctx.options.pathMarker);
+      }
     }
     this.renderPrimaryNpcDeathSpotAnim(currentTick, simulationState);
     this.renderEncounterEffectsLate(
@@ -2536,6 +2569,9 @@ export class SceneCompositor {
     }
     if (hidingPlugins.tzhaarHpTracker && hidingPlugins.tzhaarHpTracker.highlightStyle !== 'none') {
       this.buildTzhaarHighlights(queue, projection, hidingPlugins.tzhaarHpTracker, markableNpcs, is2D);
+    }
+    if (ctx.options.targetTrueTile) {
+      this.buildTargetTrueTile(queue, projection, simulationState, ctx.options.targetTrueTile, is2D);
     }
     if (!is2D) {
       this.cues.update(
@@ -2906,7 +2942,8 @@ export class SceneCompositor {
       );
     }
     const tzhaarHpTracker = hidingPlugins.tzhaarHpTracker;
-    if (tzhaarHpTracker && tzhaarHpTracker.showHp !== 'off') {
+    const tzhaarLabeled = tzhaarHpTracker && tzhaarHpTracker.showHp !== 'off';
+    if (tzhaarLabeled) {
       this.uiOverlayRenderer.buildNpcHpTexts(
         queue,
         projection,
@@ -2914,6 +2951,20 @@ export class SceneCompositor {
           (npc) => isTzhaarTrackedNpc(npc.npcTypeId) && !isNpcOverlayHidden(npc, hidingPlugins, PLAYER_ACTOR_ID),
         ),
         tzhaarHpTracker,
+        this.npcInterpFraction,
+        simulationState.currentTick,
+      );
+    }
+    if (ctx.options.monsterHpPercentage) {
+      this.uiOverlayRenderer.buildMonsterHpPercentageTexts(
+        queue,
+        projection,
+        presentedNpcs.filter(
+          (npc) =>
+            !(tzhaarLabeled && isTzhaarTrackedNpc(npc.npcTypeId)) &&
+            !isNpcOverlayHidden(npc, hidingPlugins, PLAYER_ACTOR_ID),
+        ),
+        ctx.options.monsterHpPercentage,
         this.npcInterpFraction,
         simulationState.currentTick,
       );
@@ -5440,6 +5491,288 @@ export class SceneCompositor {
 
     this.cachedDynamicLos3DKey = key;
     this.cachedDynamicLos3DCommands = commands;
+    queue.commands.push(...commands);
+  }
+
+  private buildTargetTrueTile(
+    queue: RenderQueue,
+    projection: Projection2D,
+    state: SimulationState,
+    options: TargetTrueTileOptions,
+    is2D: boolean,
+  ): void {
+    const npc = resolveTargetTrueTileNpc(state, options);
+    if (!npc) return;
+    const { minX, minY, maxX, maxY } = npcTrueTileBounds(npc);
+    const color = options.color;
+    const fillOpacity = clampTargetTrueTileFill(options.fillOpacity);
+    const widthUi = clampTargetTrueTileWidth(options.outlineWidth);
+    const zIndex = Z_LAYERS.TILE_MARKERS + 2;
+
+    if (is2D) {
+      const fill = fillOpacity > 0 ? rgbaFromHex(color, fillOpacity) : undefined;
+      for (let tx = minX; tx <= maxX; tx++) {
+        for (let ty = minY; ty <= maxY; ty++) {
+          queue.commands.push(
+            tilePolygonCommand(projection, [tx, ty], fill, { color: rgbaFromHex(color), widthPx: widthUi }, zIndex),
+          );
+        }
+      }
+      return;
+    }
+
+    if (!this.terrainHeights) return;
+    const hslColor = this.hexToPackedHsl(color);
+    const lineWidth = markerWidthWorld(widthUi);
+    const bounds = this.getTileOverlayBounds();
+    const cornerHeight = this.overlayCornerHeight(bounds.minX, bounds.minY, bounds.maxX, bounds.maxY);
+    const edgeHeights = (ax: number, ay: number, bx: number, by: number) => this.overlayEdgeHeights(ax, ay, bx, by);
+
+    if (options.cornersOnly) {
+      for (let tx = minX; tx <= maxX; tx++) {
+        for (let ty = minY; ty <= maxY; ty++) {
+          queue.commands.push({
+            ...this.createCornerOutlineMesh3D(tx, ty, hslColor, lineWidth, 0.25, zIndex, 0.95),
+            meshId: `target-true-tile-corner-${tx}-${ty}`,
+            animated: true,
+          } as NpcMesh3DCommand);
+        }
+      }
+      if (fillOpacity > 0) {
+        const tiles: Coordinate[] = [];
+        for (let tx = minX; tx <= maxX; tx++) {
+          for (let ty = minY; ty <= maxY; ty++) tiles.push([tx, ty]);
+        }
+        queue.commands.push(
+          ...buildLosRegionMeshes3D({
+            meshIdPrefix: 'target-true-tile-fill-only',
+            mask: buildPathMask(tiles, bounds),
+            cornerHeight,
+            edgeHeights,
+            hslColor,
+            fillOpacity,
+            outlineOpacity: 0,
+            lineWidth,
+            zIndex,
+          }),
+        );
+      }
+      return;
+    }
+
+    const tiles: Coordinate[] = [];
+    for (let tx = minX; tx <= maxX; tx++) {
+      for (let ty = minY; ty <= maxY; ty++) tiles.push([tx, ty]);
+    }
+    queue.commands.push(
+      ...buildLosRegionMeshes3D({
+        meshIdPrefix: 'target-true-tile',
+        mask: buildPathMask(tiles, bounds),
+        cornerHeight,
+        edgeHeights,
+        hslColor,
+        fillOpacity,
+        outlineOpacity: 0.95,
+        lineWidth,
+        zIndex,
+      }),
+    );
+  }
+
+  private buildPathMarker3D(queue: RenderQueue, ctx: RenderContext, options: PathMarkerOptions): void {
+    if (!this.terrainHeights) return;
+    if (!options.showDestinationPath && !options.showHoveredPath) return;
+
+    const state = ctx.simulationState;
+    const bounds = this.getTileOverlayBounds();
+    const playerTile = state.playerPosition;
+    const destTile = options.showDestinationPath ? ctx.interaction.targetTile : null;
+    const hoverTile = options.showHoveredPath ? ctx.interaction.hoveredTile : null;
+    const fillOpacity = clampPathMarkerFill(options.fillOpacity);
+    const lineWidth = markerWidthWorld(clampPathMarkerWidth(options.outlineWidth));
+
+    const key = [
+      this.overlayHeightKey,
+      `${bounds.minX},${bounds.minY},${bounds.maxX},${bounds.maxY}`,
+      `${playerTile[0]},${playerTile[1]}`,
+      destTile ? `d:${destTile[0]},${destTile[1]}` : 'd:none',
+      hoverTile ? `h:${hoverTile[0]},${hoverTile[1]}` : 'h:none',
+      `${options.destinationColor},${options.hoveredColor},${fillOpacity},${lineWidth}`,
+    ].join('|');
+
+    if (key === this.cachedPathMarker3DKey) {
+      queue.commands.push(...this.cachedPathMarker3DCommands);
+      return;
+    }
+
+    const cornerHeight = this.overlayCornerHeight(bounds.minX, bounds.minY, bounds.maxX, bounds.maxY);
+    const edgeHeights = (ax: number, ay: number, bx: number, by: number) => this.overlayEdgeHeights(ax, ay, bx, by);
+    const commands: NpcMesh3DCommand[] = [];
+
+    if (destTile) {
+      const tiles = computePathTiles(playerTile, destTile);
+      if (tiles.length > 0) {
+        commands.push(
+          ...buildLosRegionMeshes3D({
+            meshIdPrefix: 'path-marker-dest',
+            mask: buildPathMask(tiles, bounds),
+            cornerHeight,
+            edgeHeights,
+            hslColor: this.hexToPackedHsl(options.destinationColor),
+            fillOpacity,
+            outlineOpacity: 0.9,
+            lineWidth,
+            zIndex: Z_LAYERS.GRID + 4,
+          }),
+        );
+      }
+    }
+
+    if (hoverTile && (!destTile || hoverTile[0] !== destTile[0] || hoverTile[1] !== destTile[1])) {
+      const tiles = computePathTiles(playerTile, hoverTile);
+      if (tiles.length > 0) {
+        commands.push(
+          ...buildLosRegionMeshes3D({
+            meshIdPrefix: 'path-marker-hover',
+            mask: buildPathMask(tiles, bounds),
+            cornerHeight,
+            edgeHeights,
+            hslColor: this.hexToPackedHsl(options.hoveredColor),
+            fillOpacity: fillOpacity * 0.85,
+            outlineOpacity: 0.8,
+            lineWidth,
+            zIndex: Z_LAYERS.GRID + 5,
+          }),
+        );
+      }
+    }
+
+    this.cachedPathMarker3DKey = key;
+    this.cachedPathMarker3DCommands = commands;
+    queue.commands.push(...commands);
+  }
+
+  private buildRadiusMarkers3D(queue: RenderQueue, ctx: RenderContext, options: RadiusMarkersOptions): void {
+    if (!this.terrainHeights) return;
+    const customRadius = clampRadiusMarkerCustom(options.customRadius);
+    if (!options.showAttackRange && !options.showMeleeRange && customRadius <= 0) return;
+
+    const state = ctx.simulationState;
+    const bounds = this.getTileOverlayBounds();
+    const fillOpacity = clampRadiusMarkerFill(options.fillOpacity);
+    const lineWidth = markerWidthWorld(clampRadiusMarkerWidth(options.outlineWidth));
+
+    const targetId = state.attackTarget ?? state.lastAttackTarget;
+    const candidateNpcs = state.npcs.filter((npc) => {
+      if (!npc.alive || npc.hidden || npc.untargetable) return false;
+      if (npc.ownerId === PLAYER_ACTOR_ID) return false;
+      if (options.onlyTarget && npc.id !== targetId) return false;
+      return resolveNpcAttackRadius(npc) !== null;
+    });
+
+    const npcSig = candidateNpcs.map((n) => `${n.id}@${n.position[0]},${n.position[1]},${n.size}`).join(';');
+    const key = [
+      this.overlayHeightKey,
+      `${bounds.minX},${bounds.minY},${bounds.maxX},${bounds.maxY}`,
+      `${options.showAttackRange ? 1 : 0},${options.showMeleeRange ? 1 : 0},${options.onlyTarget ? 1 : 0},${customRadius}`,
+      `${options.attackColor},${options.meleeColor},${options.customColor},${fillOpacity},${lineWidth}`,
+      npcSig,
+    ].join('|');
+
+    if (key === this.cachedRadiusMarkers3DKey) {
+      queue.commands.push(...this.cachedRadiusMarkers3DCommands);
+      return;
+    }
+
+    const collisionMap = getCollisionMap();
+    const walkableTiles = getWalkableTiles();
+    const isTileDrawable = (x: number, y: number): boolean => {
+      if (walkableTiles && !walkableTiles.has(`${x},${y}`)) return false;
+      if (collisionMap) {
+        const flag = collisionMap.getFlag(x, y);
+        if (flag === -1) return false;
+        if ((flag & (CollisionFlag.OBJECT | CollisionFlag.FLOOR_BLOCKED)) !== 0) return false;
+      }
+      return true;
+    };
+
+    const cornerHeight = this.overlayCornerHeight(bounds.minX, bounds.minY, bounds.maxX, bounds.maxY);
+    const edgeHeights = (ax: number, ay: number, bx: number, by: number) => this.overlayEdgeHeights(ax, ay, bx, by);
+    const commands: NpcMesh3DCommand[] = [];
+
+    if (options.showAttackRange && candidateNpcs.length > 0) {
+      const sources = candidateNpcs.flatMap((npc) => {
+        const radius = resolveNpcAttackRadius(npc);
+        return radius !== null && radius > 0
+          ? [{ x: npc.position[0], y: npc.position[1], size: npc.size, radius }]
+          : [];
+      });
+      if (sources.length > 0) {
+        const mask = computeNpcRadiusMask(sources, bounds, isTileDrawable);
+        commands.push(
+          ...buildLosRegionMeshes3D({
+            meshIdPrefix: 'radius-attack',
+            mask,
+            cornerHeight,
+            edgeHeights,
+            hslColor: this.hexToPackedHsl(options.attackColor),
+            fillOpacity,
+            outlineOpacity: 0.8,
+            lineWidth,
+            zIndex: Z_LAYERS.GRID + 1.5,
+          }),
+        );
+      }
+    }
+
+    if (options.showMeleeRange && candidateNpcs.length > 0) {
+      const sources = candidateNpcs.map((npc) => ({
+        x: npc.position[0],
+        y: npc.position[1],
+        size: npc.size,
+        radius: 1,
+      }));
+      const mask = computeNpcRadiusMask(sources, bounds, isTileDrawable);
+      commands.push(
+        ...buildLosRegionMeshes3D({
+          meshIdPrefix: 'radius-melee',
+          mask,
+          cornerHeight,
+          edgeHeights,
+          hslColor: this.hexToPackedHsl(options.meleeColor),
+          fillOpacity: Math.min(fillOpacity * 1.5, 0.25),
+          outlineOpacity: 0.85,
+          lineWidth,
+          zIndex: Z_LAYERS.GRID + 2.2,
+        }),
+      );
+    }
+
+    if (customRadius > 0 && candidateNpcs.length > 0) {
+      const sources = candidateNpcs.map((npc) => ({
+        x: npc.position[0],
+        y: npc.position[1],
+        size: npc.size,
+        radius: customRadius,
+      }));
+      const mask = computeNpcRadiusMask(sources, bounds, isTileDrawable);
+      commands.push(
+        ...buildLosRegionMeshes3D({
+          meshIdPrefix: 'radius-custom',
+          mask,
+          cornerHeight,
+          edgeHeights,
+          hslColor: this.hexToPackedHsl(options.customColor),
+          fillOpacity,
+          outlineOpacity: 0.85,
+          lineWidth,
+          zIndex: Z_LAYERS.GRID + 2.5,
+        }),
+      );
+    }
+
+    this.cachedRadiusMarkers3DKey = key;
+    this.cachedRadiusMarkers3DCommands = commands;
     queue.commands.push(...commands);
   }
 }

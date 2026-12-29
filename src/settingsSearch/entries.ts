@@ -743,6 +743,30 @@ const PLUGIN_ENTRIES: SearchEntry[] = [
     pillars: "the Colosseum's four pillars",
     keywords: ['colosseum', 'colosseum pillars', 'sol heredit', 'fortis'],
   }),
+  plugin('colosseumHelper', 'Fortis Colosseum', {
+    ...IN_COLOSSEUM,
+    keywords: ['colosseum', 'fortis colosseum', 'reinforcements', 't66', 'doom', 'grapple', 'sol heredit', 'wave timer'],
+  }),
+  pluginOption('colosseumHelper', 'Fortis Colosseum', 'Reinforcement timer', {
+    ...IN_COLOSSEUM,
+    description: 'Counts down to the wave gate reinforcements.',
+    keywords: ['reinforcements', 't66', '66 ticks', 'wave timer'],
+  }),
+  pluginOption('colosseumHelper', 'Fortis Colosseum', 'Show in ticks', {
+    ...IN_COLOSSEUM,
+    description: 'Displays the reinforcement timer in ticks instead of seconds.',
+    keywords: ['ticks', 'seconds', 'reinforcement timer'],
+  }),
+  pluginOption('colosseumHelper', 'Fortis Colosseum', 'Doom stacks', {
+    ...IN_COLOSSEUM,
+    description: 'Shows your current Doom stacks out of the death limit.',
+    keywords: ['doom', 'stacks', 'modifier'],
+  }),
+  pluginOption('colosseumHelper', 'Fortis Colosseum', 'Sol grapple alert', {
+    ...IN_COLOSSEUM,
+    description: 'Shows which equipment slot Sol Heredit demands during a grapple.',
+    keywords: ['grapple', 'unequip', 'sol heredit', 'taunt'],
+  }),
   ...pillarAdditionsEntries('infernoAdditions', 'Inferno Additions', {
     scope: IN_INFERNO,
     pillars: "the Inferno's pillars",
@@ -968,6 +992,26 @@ const PLUGIN_ENTRIES: SearchEntry[] = [
     keywords: ['percent', 'hp percent'],
   }),
 
+  plugin('bossHealthIndicators', 'Boss Health Indicators', {
+    keywords: ['phase markers', 'thresholds', 'boss health', 'enrage', 'healers', 'screech', 'reds', 'tornado'],
+  }),
+  pluginOption('bossHealthIndicators', 'Boss Health Indicators', 'Boss phase markers', {
+    description: 'Marks known phase thresholds for the active boss on the health bar.',
+    keywords: ['phases', 'thresholds', 'enrage', 'healers'],
+  }),
+  pluginOption('bossHealthIndicators', 'Boss Health Indicators', 'Custom percentages', {
+    description: 'Comma-separated percentages to mark on every boss health bar.',
+    keywords: ['custom', 'percent', 'markers', 'threshold ticks'],
+  }),
+  pluginOption('bossHealthIndicators', 'Boss Health Indicators', 'Marker color', {
+    description: 'Color of the vertical threshold ticks on the boss health bar.',
+    keywords: ['color', 'colour', 'tick color'],
+  }),
+  pluginOption('bossHealthIndicators', 'Boss Health Indicators', 'Show labels', {
+    description: 'Shows compact threshold labels along the boss health bar.',
+    keywords: ['labels', 'text', 'phase names'],
+  }),
+
   plugin('camera', 'Camera', {
     keywords: [
       'invert camera',
@@ -1098,6 +1142,30 @@ const PLUGIN_ENTRIES: SearchEntry[] = [
     keywords: ['reorder orbs', 'swap orbs', 'move orbs', 'orb position', 'rearrange orbs'],
     availability: 'Resizable layouts',
     layouts: ['resizable'],
+  }),
+
+  plugin('consumableCooldowns', 'Consumable Cooldowns', {
+    keywords: ['eat delay', 'food cooldown', 'karambwan', 'combo eat', 'potion cooldown', 'brew', 'tick eat', 'surge'],
+  }),
+  pluginOption('consumableCooldowns', 'Consumable Cooldowns', 'Show food', {
+    description: 'Shows cooldowns on standard food items.',
+    keywords: ['food', 'shark', 'anglerfish', 'manta ray', 'eat delay'],
+  }),
+  pluginOption('consumableCooldowns', 'Consumable Cooldowns', 'Show combo food', {
+    description: 'Shows cooldowns on combo food such as karambwans.',
+    keywords: ['karambwan', 'combo eat', 'halibut'],
+  }),
+  pluginOption('consumableCooldowns', 'Consumable Cooldowns', 'Show potions', {
+    description: 'Shows cooldowns on potions, surge potions and saturated heart.',
+    keywords: ['potion', 'brew', 'restore', 'surge', 'saturated heart'],
+  }),
+  pluginOption('consumableCooldowns', 'Consumable Cooldowns', 'Display in ticks', {
+    description: 'Shows remaining cooldown in game ticks instead of seconds.',
+    keywords: ['ticks', 'seconds', 'countdown'],
+  }),
+  pluginOption('consumableCooldowns', 'Consumable Cooldowns', 'Text color', {
+    description: 'Color of the cooldown counter inside inventory slots.',
+    keywords: ['color', 'colour', 'badge color'],
   }),
 
   plugin('customMenuSwaps', 'Custom Menu Swaps', {
@@ -1271,6 +1339,36 @@ const PLUGIN_ENTRIES: SearchEntry[] = [
     keywords: ['thickness', 'line thickness', 'width'],
   }),
 
+  plugin('monsterHpPercentage', 'Monster Health Percentage', {
+    keywords: ['monster health', 'npc health', 'health percent', 'monster menu', 'menuhp', 'health overlay'],
+  }),
+  pluginOption('monsterHpPercentage', 'Monster Health Percentage', 'Format', {
+    resultTitle: 'Display format',
+    description: 'Shows percentage, hitpoints, or both over each monster.',
+    keywords: ['percent', 'hitpoints', 'both', 'format'],
+  }),
+  pluginOption('monsterHpPercentage', 'Monster Health Percentage', 'Show decimals', {
+    description: 'Includes one decimal digit in percentage readouts.',
+    keywords: ['decimal', 'precision', 'tenth'],
+  }),
+  pluginOption('monsterHpPercentage', 'Monster Health Percentage', 'Hide undamaged', {
+    description: 'Hides the readout while a monster is at full hitpoints.',
+    keywords: ['full health', '100%', 'undamaged'],
+  }),
+  pluginOption('monsterHpPercentage', 'Monster Health Percentage', 'Color by health', {
+    description: 'Shifts text from green to yellow and red as hitpoints fall.',
+    keywords: ['dynamic color', 'gradient', 'color'],
+  }),
+  pluginOption('monsterHpPercentage', 'Monster Health Percentage', 'Show in menu', {
+    description: 'Adds hitpoints to NPC hover text and menu entries.',
+    keywords: ['monster menu', 'menuhp', 'hover', 'tooltip'],
+  }),
+  pluginOption('monsterHpPercentage', 'Monster Health Percentage', 'Placement', {
+    resultTitle: 'Text placement',
+    description: 'Where over the monster the hitpoints text is drawn.',
+    keywords: ['above', 'center', 'bottom', 'position'],
+  }),
+
   plugin('npcHighlights', 'NPC Highlights', {
     keywords: [
       'npc indicators',
@@ -1292,6 +1390,36 @@ const PLUGIN_ENTRIES: SearchEntry[] = [
     keywords: ['menu colour', 'menu color', 'name colour', 'name color', 'hover text', 'menu text'],
   }),
 
+  plugin('pathMarker', 'Path Marker', {
+    keywords: ['pathing', 'walk path', 'run path', 'tile path', 'bfs', 'l path', 'movement preview'],
+  }),
+  pluginOption('pathMarker', 'Path Marker', 'Destination path', {
+    description: 'Highlights the tiles along your current walk or run path.',
+    keywords: ['destination', 'active path', 'movement'],
+  }),
+  pluginOption('pathMarker', 'Path Marker', 'Hovered path', {
+    description: 'Previews the exact path to the tile under your cursor.',
+    keywords: ['hover', 'cursor', 'preview path'],
+  }),
+  pluginOption('pathMarker', 'Path Marker', 'Destination color', {
+    description: 'Color of the active destination path.',
+    keywords: ['color', 'colour'],
+  }),
+  pluginOption('pathMarker', 'Path Marker', 'Hovered color', {
+    description: 'Color of the hovered tile path preview.',
+    keywords: ['color', 'colour', 'hover'],
+  }),
+  pluginOption('pathMarker', 'Path Marker', 'Fill opacity', {
+    resultTitle: 'Path marker fill opacity',
+    description: 'Translucent fill opacity on marked path tiles.',
+    keywords: ['opacity', 'fill', 'alpha'],
+  }),
+  pluginOption('pathMarker', 'Path Marker', 'Outline width', {
+    resultTitle: 'Path marker outline width',
+    description: 'Perimeter line thickness on marked path tiles.',
+    keywords: ['width', 'thickness'],
+  }),
+
   plugin('prayer', 'Prayer', {
     keywords: ['prayer flick', 'flicking', 'flick', 'pray flick', 'prayer orb', 'tick sweep', 'quick prayer'],
   }),
@@ -1305,6 +1433,88 @@ const PLUGIN_ENTRIES: SearchEntry[] = [
 
   plugin('prayerFlickHelper', 'Prayer Flick Helper', {
     keywords: ['prayer flick', 'flicking', 'flick', 'pray flick', '1 tick flick', 'lazy flick', 'prayer timing'],
+  }),
+
+  plugin('quickPrayerPreview', 'Quick Prayer Preview', {
+    keywords: ['quick prayer', 'quick prayers', 'prayer orb', 'hover', 'tooltip', 'preview'],
+  }),
+
+  plugin('radiusMarkers', 'Radius Markers', {
+    keywords: ['attack range', 'melee range', 'aggro', 'hunt range', 'npc range', 'rings', 'radius'],
+  }),
+  pluginOption('radiusMarkers', 'Radius Markers', 'Attack range', {
+    description: 'Draws each combat NPC attack range ring around its footprint.',
+    keywords: ['attack range', 'ranged', 'magic', 'ring'],
+  }),
+  pluginOption('radiusMarkers', 'Radius Markers', 'Melee range', {
+    description: 'Draws the one-tile melee threat perimeter around combat NPCs.',
+    keywords: ['melee', '1 tile', 'drag'],
+  }),
+  pluginOption('radiusMarkers', 'Radius Markers', 'Target only', {
+    description: 'Draws radius rings only around your active target NPC.',
+    keywords: ['target', 'current npc'],
+  }),
+  pluginOption('radiusMarkers', 'Radius Markers', 'Custom radius', {
+    description: 'Extra Chebyshev distance ring in tiles (0 disables it).',
+    keywords: ['custom', 'tiles', 'distance'],
+  }),
+  pluginOption('radiusMarkers', 'Radius Markers', 'Attack color', {
+    description: 'Color of attack-range rings.',
+    keywords: ['color', 'colour'],
+  }),
+  pluginOption('radiusMarkers', 'Radius Markers', 'Melee color', {
+    description: 'Color of melee-range rings.',
+    keywords: ['color', 'colour'],
+  }),
+  pluginOption('radiusMarkers', 'Radius Markers', 'Custom color', {
+    description: 'Color of custom-radius rings.',
+    keywords: ['color', 'colour'],
+  }),
+  pluginOption('radiusMarkers', 'Radius Markers', 'Fill opacity', {
+    resultTitle: 'Radius markers fill opacity',
+    description: 'Translucent fill opacity inside range rings.',
+    keywords: ['opacity', 'fill'],
+  }),
+  pluginOption('radiusMarkers', 'Radius Markers', 'Outline width', {
+    resultTitle: 'Radius markers outline width',
+    description: 'Line thickness for range rings.',
+    keywords: ['width', 'thickness'],
+  }),
+
+  plugin('specRegenTimer', 'Spec Regen Timer', {
+    keywords: ['special attack', 'spec orb', 'regen', 'lightbearer', 'spec timer', 'special energy'],
+  }),
+  pluginOption('specRegenTimer', 'Spec Regen Timer', 'Show next regen', {
+    description: 'Shows time until the next 10% special attack tick in the orb tooltip.',
+    keywords: ['next', '10%', 'lightbearer', 'tooltip'],
+  }),
+  pluginOption('specRegenTimer', 'Spec Regen Timer', 'Show full regen', {
+    description: 'Shows total time remaining until 100% special attack in the orb tooltip.',
+    keywords: ['full', '100%', 'tooltip'],
+  }),
+  pluginOption('specRegenTimer', 'Spec Regen Timer', 'Show infobox', {
+    description: 'Displays a countdown infobox while special attack is below 100%.',
+    keywords: ['infobox', 'timer', 'hud'],
+  }),
+
+  plugin('spellReminder', 'Spell Reminder', {
+    keywords: ['thrall', 'thrall helper', 'resurrect', 'death charge', 'mark of darkness', 'arceuus', 'recast'],
+  }),
+  pluginOption('spellReminder', 'Spell Reminder', 'Active thrall timer', {
+    description: 'Shows a live countdown infobox while your thrall is summoned.',
+    keywords: ['thrall', 'timer', 'countdown', 'infobox'],
+  }),
+  pluginOption('spellReminder', 'Spell Reminder', 'Thrall alert', {
+    description: 'Shows a recast alert when no thrall is active on Arceuus.',
+    keywords: ['thrall', 'recast', 'resurrect'],
+  }),
+  pluginOption('spellReminder', 'Spell Reminder', 'Death Charge alert', {
+    description: 'Shows an alert when Death Charge is off cooldown and ready.',
+    keywords: ['death charge', 'spec', 'arceuus'],
+  }),
+  pluginOption('spellReminder', 'Spell Reminder', 'Mark of Darkness alert', {
+    description: 'Shows an alert when Mark of Darkness expires on Arceuus.',
+    keywords: ['mark of darkness', 'demonbane', 'arceuus'],
   }),
 
   plugin('statusBars', 'Status Bars', {
@@ -1358,6 +1568,34 @@ const PLUGIN_ENTRIES: SearchEntry[] = [
   pluginOption('stretchedMode', 'Stretched Mode', 'Auto-size interface and overlays', {
     description: 'Makes the menus, replay bar, panels and plugin overlays larger on bigger screens.',
     keywords: ['overlay size', 'auto scale', 'bigger overlays', 'menu size', 'replay bar', 'high dpi'],
+  }),
+
+  plugin('targetTrueTile', 'Target True Tile', {
+    keywords: ['target tile', 'npc true tile', 'combat target', 'attack target', 'footprint', 'highlight'],
+  }),
+  pluginOption('targetTrueTile', 'Target True Tile', 'Color', {
+    resultTitle: 'Target true tile color',
+    description: 'Color of the targeted NPC true-tile outline and fill.',
+    keywords: ['color', 'colour'],
+  }),
+  pluginOption('targetTrueTile', 'Target True Tile', 'Fill opacity', {
+    resultTitle: 'Target true tile fill opacity',
+    description: 'Translucent fill opacity inside the target footprint.',
+    keywords: ['opacity', 'fill'],
+  }),
+  pluginOption('targetTrueTile', 'Target True Tile', 'Outline width', {
+    resultTitle: 'Target true tile outline width',
+    description: 'Line thickness of the target true-tile outline.',
+    keywords: ['width', 'thickness'],
+  }),
+  pluginOption('targetTrueTile', 'Target True Tile', 'Keep last target', {
+    description: 'Keeps highlighting your last attacked NPC while it is alive.',
+    keywords: ['last target', 'persist', 'sticky'],
+  }),
+  pluginOption('targetTrueTile', 'Target True Tile', 'Corners only', {
+    resultTitle: 'Target true tile corners only',
+    description: 'Draws L-shaped corner marks instead of a closed rectangle.',
+    keywords: ['corners', 'minimal'],
   }),
 
   plugin('tickAudioMetronome', 'Tick Audio Metronome', {

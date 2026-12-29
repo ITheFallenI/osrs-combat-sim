@@ -126,7 +126,16 @@ import type { TextureLoader } from '../rs/texture/TextureLoader';
 import { TUTORIAL_REPLAY_ENTERED_EVENT } from '../tutorial/events';
 import type { CompactOrbId, CompactOrbsLayout } from '../types/compactOrbs';
 import { type CustomMenuSwap, parseCustomMenuSwaps } from '../types/customMenuSwaps';
+import type { BossHealthIndicatorsOptions } from '../types/bossHealthIndicators';
+import type { ColosseumHelperOptions } from '../types/colosseumHelper';
+import type { ConsumableCooldownsOptions } from '../types/consumableCooldowns';
 import type { DynamicLineOfSightOptions } from '../types/dynamicLineOfSight';
+import { formatMonsterHpLabel, type MonsterHpPercentageOptions } from '../types/monsterHpPercentage';
+import type { PathMarkerOptions } from '../types/pathMarker';
+import type { RadiusMarkersOptions } from '../types/radiusMarkers';
+import type { SpecRegenTimerOptions } from '../types/specRegenTimer';
+import type { SpellReminderOptions } from '../types/spellReminder';
+import type { TargetTrueTileOptions } from '../types/targetTrueTile';
 import type { EntityHiderOptions } from '../types/entityHider';
 import { type GroundItem, groundItemsAtTile } from '../types/groundItems';
 import type { Inventory } from '../types/inventory';
@@ -589,6 +598,16 @@ export interface GridProps {
   tileGrid?: TileGridStyle | null;
   /** The Dynamic Line of Sight plugin's options; `null` when it is off. */
   dynamicLineOfSight?: DynamicLineOfSightOptions | null;
+  bossHealthIndicators?: BossHealthIndicatorsOptions | null;
+  colosseumHelper?: ColosseumHelperOptions | null;
+  consumableCooldowns?: ConsumableCooldownsOptions | null;
+  monsterHpPercentage?: MonsterHpPercentageOptions | null;
+  pathMarker?: PathMarkerOptions | null;
+  quickPrayerPreviewEnabled?: boolean;
+  radiusMarkers?: RadiusMarkersOptions | null;
+  specRegenTimer?: SpecRegenTimerOptions | null;
+  spellReminder?: SpellReminderOptions | null;
+  targetTrueTile?: TargetTrueTileOptions | null;
   encounterDebugFlags?: Record<string, boolean | number>;
   smoothTerrain?: boolean;
   brightness?: number;
@@ -1322,9 +1341,10 @@ const ViewportEntityBridge: React.FC<{
           // In the memo key because it is part of the tooltip's content: recoloring a tag
           // while its NPC is hovered would otherwise leave the old color on screen.
           const highlightColor = entityContext.npcMenuColor?.(picked.npcTypeId, picked.actorId);
+          const hpSuffix = entityContext.npcMenuSuffix?.(picked.actorId);
           return hover(
-            `npc:${picked.actorId}:${picked.npcTypeId}:${highlightColor ?? ''}`,
-            buildNpcTooltip(npcType, highlightColor),
+            `npc:${picked.actorId}:${picked.npcTypeId}:${highlightColor ?? ''}:${hpSuffix ?? ''}`,
+            buildNpcTooltip(npcType, highlightColor, hpSuffix),
             'red',
             picked.actorId,
           );
@@ -1454,6 +1474,16 @@ export const Grid: React.FC<Partial<GridProps>> = (props) => {
     showCoordinates,
     tileGrid = null,
     dynamicLineOfSight = null,
+    bossHealthIndicators = null,
+    colosseumHelper = null,
+    consumableCooldowns = null,
+    monsterHpPercentage = null,
+    pathMarker = null,
+    quickPrayerPreviewEnabled = false,
+    radiusMarkers = null,
+    specRegenTimer = null,
+    spellReminder = null,
+    targetTrueTile = null,
     encounterDebugFlags = {},
     smoothTerrain = false,
     brightness = 0.6,
@@ -2711,6 +2741,26 @@ export const Grid: React.FC<Partial<GridProps>> = (props) => {
     };
   }, [showNpcHighlights, npcHighlightColorMenuEntries, npcHighlights, tzhaarHpTracker]);
 
+  const npcMenuSuffix = useMemo(() => {
+    if (!monsterHpPercentage?.showInMenu) return undefined;
+    return (actorId?: string): string | undefined => {
+      if (!actorId) return undefined;
+      const npc = latestNpcsRef.current.find((candidate) => candidate.id === actorId);
+      if (!npc || !npc.alive) return undefined;
+      const vitals = npc.healthBarVitals ?? npc;
+      return formatMonsterHpLabel(vitals.hp, vitals.maxHp, monsterHpPercentage) ?? undefined;
+    };
+  }, [monsterHpPercentage]);
+
+  const [quickPrayerSelections, setQuickPrayerSelections] = useState<string[]>([]);
+  const handleQuickPrayerSelectionsReadyWrapped = useCallback(
+    (selections: string[]) => {
+      setQuickPrayerSelections(selections);
+      onQuickPrayerSelectionsReady?.(selections);
+    },
+    [onQuickPrayerSelectionsReady],
+  );
+
   // Hover, left click and the right-click menu must offer exactly the scenery the
   // renderer draws: resolving mapLocs through the encounter's own render filter keeps
   // excluded statics (e.g. Zuk's Ancestral Glyph, which the wave respawns as an NPC)
@@ -2759,6 +2809,7 @@ export const Grid: React.FC<Partial<GridProps>> = (props) => {
       pickGroundItems,
       objTypeLoader,
       npcMenuColor,
+      npcMenuSuffix,
       npcOwnOption: encounterKind === 'lobby' ? lobbyStatueOption : undefined,
       onNpcOwnOption: handleNpcOwnOption,
     }),
@@ -2774,6 +2825,7 @@ export const Grid: React.FC<Partial<GridProps>> = (props) => {
       pickGroundItems,
       objTypeLoader,
       npcMenuColor,
+      npcMenuSuffix,
       encounterKind,
       handleNpcOwnOption,
     ],
@@ -3341,6 +3393,10 @@ export const Grid: React.FC<Partial<GridProps>> = (props) => {
                         showCoordinates={showCoordinates}
                         tileGrid={tileGrid}
                         dynamicLineOfSight={dynamicLineOfSight}
+                        pathMarker={pathMarker}
+                        radiusMarkers={radiusMarkers}
+                        targetTrueTile={targetTrueTile}
+                        monsterHpPercentage={monsterHpPercentage}
                         manualCastSpell={armedSpell}
                         getHoveredCombatNpcActorId={getHoveredCombatNpcActorId}
                         encounterDebugFlags={encounterDebugFlags}
@@ -3679,6 +3735,9 @@ export const Grid: React.FC<Partial<GridProps>> = (props) => {
                         prayerEnabled={prayerEnabled}
                         prayerFlickOrbEnabled={prayerFlickOrbEnabled}
                         prayerFlickAlwaysOn={prayerFlickAlwaysOn}
+                        quickPrayerPreviewEnabled={quickPrayerPreviewEnabled}
+                        quickPrayerSelections={quickPrayerSelections}
+                        specRegenTimer={specRegenTimer}
                         onQuickPrayerToggle={onQuickPrayerToggle}
                         onQuickPrayerSetup={onQuickPrayerSetup}
                         onRunToggle={onRunToggle}
@@ -3893,7 +3952,7 @@ export const Grid: React.FC<Partial<GridProps>> = (props) => {
                         quickPrayerSetupOpen={quickPrayerSetupOpen}
                         quickPrayerSetupRequest={quickPrayerSetupRequest}
                         onCloseQuickPrayerSetup={onCloseQuickPrayerSetup}
-                        onQuickPrayerSelectionsReady={onQuickPrayerSelectionsReady}
+                        onQuickPrayerSelectionsReady={handleQuickPrayerSelectionsReadyWrapped}
                         onMarkOfDarknessCast={onMarkOfDarknessCast}
                         onDeathChargeCast={onDeathChargeCast}
                         onThrallCast={onThrallCast}
@@ -3914,6 +3973,7 @@ export const Grid: React.FC<Partial<GridProps>> = (props) => {
                         onSwapInventorySlots={onSwapInventorySlots}
                         inventoryTags={inventoryTags}
                         showInventoryTags={showInventoryTags}
+                        consumableCooldowns={consumableCooldowns}
                         antiDragEnabled={antiDragEnabled}
                         dragOnShiftOnly={dragOnShiftOnly}
                         antiDragDelay={antiDragDelay}
@@ -3992,6 +4052,9 @@ export const Grid: React.FC<Partial<GridProps>> = (props) => {
                             tickCounterColors,
                             infoboxTextOutlineColor,
                             infoboxTextOutlineEnabled,
+                            colosseumHelper,
+                            specRegenTimer,
+                            spellReminder,
                           }}
                         />
                       </div>
@@ -4045,6 +4108,9 @@ export const Grid: React.FC<Partial<GridProps>> = (props) => {
                           tickCounterColors,
                           infoboxTextOutlineColor,
                           infoboxTextOutlineEnabled,
+                          colosseumHelper,
+                          specRegenTimer,
+                          spellReminder,
                         }}
                         position={infoboxHudFallback ? null : infoboxPosition}
                         gamePanelPosition={fixedGamePanelPosition ?? gamePanelPosition}
@@ -4082,6 +4148,7 @@ export const Grid: React.FC<Partial<GridProps>> = (props) => {
                         showName={bossHealthBarShowName}
                         showValues={bossHealthBarShowValues}
                         showPercentage={bossHealthBarShowPercentage}
+                        healthIndicators={bossHealthIndicators}
                         beta={encounterIsBeta}
                         position={mobileHud?.bossBar ?? bossHealthBarPosition}
                         defaultSlot={

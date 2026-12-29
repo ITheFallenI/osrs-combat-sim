@@ -14,7 +14,7 @@ const shownIn = (kind: string | null) =>
 describe('isEncounterPluginShown', () => {
   it('shows each plugin only in its own encounters', () => {
     expect(shownIn('inferno')).toEqual(['infernoAdditions', 'tzhaarHpTracker', 'setTimer']);
-    expect(shownIn('sol_heredit')).toEqual(['colosseumAdditions', 'tzhaarHpTracker']);
+    expect(shownIn('sol_heredit')).toEqual(['colosseumAdditions', 'colosseumHelper', 'tzhaarHpTracker']);
     expect(shownIn('leviathan')).toEqual(['leviathanAdditions']);
     expect(shownIn('vardorvis')).toEqual(['vardorvisAdditions']);
     expect(shownIn('verzik')).toEqual(['tobMistakes']);

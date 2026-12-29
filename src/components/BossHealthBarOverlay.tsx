@@ -3,6 +3,10 @@ import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { npcDisplayName } from '../data/npcDisplayName';
 import type { UIPosition } from '../hooks/usePersistedSettings';
 import { BOSS_BAR_COMPACT_HEIGHT, bossBarDefault, type Rect } from '../layout/topChromeLayout';
+import {
+  type BossHealthIndicatorsOptions,
+  resolveBossHealthMarkers,
+} from '../types/bossHealthIndicators';
 import type { NpcSnapshot, SimulationState } from '../types/simulation';
 import type { ExclusionRect } from './DraggablePanel';
 import { DraggablePanel } from './DraggablePanel';
@@ -45,6 +49,8 @@ interface BossHealthBarOverlayProps {
   showName: boolean;
   showValues: boolean;
   showPercentage: boolean;
+  /** Boss Health Indicators plugin options; null/undefined when off. */
+  healthIndicators?: BossHealthIndicatorsOptions | null;
   /** Renders the compact Beta marker beside the name: the encounter is playable with known limitations. */
   beta?: boolean;
   /** Persisted panel position; null = DEFAULT_POSITION. */
@@ -79,6 +85,7 @@ export const BossHealthBarOverlay: React.FC<BossHealthBarOverlayProps> = ({
   showName,
   showValues,
   showPercentage,
+  healthIndicators = null,
   beta = false,
   position,
   onPositionChange,
@@ -131,8 +138,13 @@ export const BossHealthBarOverlay: React.FC<BossHealthBarOverlayProps> = ({
     () => (slot ? { x: Math.round(slot.x), y: Math.round(slot.y), anchorX: 'left', anchorY: 'top' } : DEFAULT_POSITION),
     [slot],
   );
+  const markers = useMemo(
+    () => (targetNpc && healthIndicators ? resolveBossHealthMarkers(targetNpc, healthIndicators) : []),
+    [targetNpc, healthIndicators],
+  );
+  const showMarkerLabels = Boolean(healthIndicators?.showLabels && markers.length > 0 && !compact);
   const shownWidth = compact ? Math.floor(slot.width / overlayScale) : panelWidth;
-  const shownHeight = compact ? BOSS_BAR_COMPACT_HEIGHT : PANEL_HEIGHT;
+  const shownHeight = (compact ? BOSS_BAR_COMPACT_HEIGHT : PANEL_HEIGHT) + (showMarkerLabels ? 14 : 0);
   if (!enabled || !targetNpc) return null;
 
   const values = targetNpc.healthBarVitals ?? targetNpc;
@@ -202,7 +214,23 @@ export const BossHealthBarOverlay: React.FC<BossHealthBarOverlayProps> = ({
             className={`boss-hp__fill${targetNpc?.hudShieldBar ? ' boss-hp__fill--shield' : ''}`}
             style={{ width: `${pct}%`, minWidth: hp > 0 ? '2px' : '0' }}
           />
+          {markers.map((marker) => (
+            <div
+              key={`${marker.percent}-${marker.label}`}
+              className="boss-hp__marker"
+              data-boss-hp-marker={marker.label}
+              style={{
+                left: `${marker.percent}%`,
+                backgroundColor: healthIndicators?.markerColor ?? '#ffffff',
+              }}
+            />
+          ))}
         </div>
+        {showMarkerLabels && (
+          <div className="boss-hp__marker-labels">
+            <span>{markers.map((m) => `${m.label} ${Math.round(m.percent)}%`).join(' · ')}</span>
+          </div>
+        )}
       </div>
     </DraggablePanel>
   );

@@ -7,6 +7,7 @@ import type { GamePanelShowRequest } from '../../core/gamePanelTabStore';
 import type { ReplayClickType } from '../../core/ReplayRecorder';
 import { type ReplayMobilePanelModes, resolveReplayMobilePanelModes } from '../../core/replayPresentation';
 import type { ItemActionOption } from '../../data/itemEffects';
+import type { ConsumableCooldownsOptions } from '../../types/consumableCooldowns';
 import { type CameraKeybindMap, useCameraKeybinds } from '../../hooks/useCameraKeybinds';
 import {
   formatKeyName,
@@ -378,6 +379,8 @@ interface GamePanelProps {
   onSwapInventorySlots?: (fromIndex: number, toIndex: number) => void;
   inventoryTags?: Record<string, string>;
   showInventoryTags?: boolean;
+  /** Consumable Cooldowns plugin options; null/undefined when off. */
+  consumableCooldowns?: ConsumableCooldownsOptions | null;
   antiDragEnabled?: boolean;
   dragOnShiftOnly?: boolean;
   antiDragDelay?: number;
@@ -632,6 +635,7 @@ export const GamePanel: React.FC<GamePanelProps> = ({
   onSwapInventorySlots,
   inventoryTags,
   showInventoryTags,
+  consumableCooldowns = null,
   antiDragEnabled,
   dragOnShiftOnly,
   antiDragDelay,
@@ -1107,6 +1111,9 @@ export const GamePanel: React.FC<GamePanelProps> = ({
             objTypeLoader={objTypeLoader}
             inventoryTags={inventoryTags}
             showInventoryTags={showInventoryTags}
+            consumableCooldowns={consumableCooldowns}
+            cooldownTracks={simulationState?.cooldownTracks}
+            combatTimers={simulationState?.combatTimers}
             antiDragEnabled={antiDragEnabled}
             dragOnShiftOnly={dragOnShiftOnly}
             antiDragDelay={antiDragDelay}

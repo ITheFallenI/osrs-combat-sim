@@ -11,11 +11,15 @@ import type { SpotAnimModelLoader } from '../../rs/model/SpotAnimModelLoader';
 import type { DynamicLineOfSightOptions } from '../../types/dynamicLineOfSight';
 import type { EntityHiderOptions } from '../../types/entityHider';
 import type { LineMarker } from '../../types/lineMarkers';
+import type { MonsterHpPercentageOptions } from '../../types/monsterHpPercentage';
 import type { SceneNpcHighlight } from '../../types/npcHighlight';
+import type { PathMarkerOptions } from '../../types/pathMarker';
 import type { PillarAdditionsPlugins } from '../../types/pillarAdditions';
+import type { RadiusMarkersOptions } from '../../types/radiusMarkers';
 import type { RestoredPresentation } from '../../types/restoredPresentation';
 import type { SceneDisplayEdits } from '../../types/sceneDisplayEdits';
 import type { Coordinate, SimulationState } from '../../types/simulation';
+import type { TargetTrueTileOptions } from '../../types/targetTrueTile';
 import type { TileGridStyle } from '../../types/tileGrid';
 import type { TileIndicatorConfig } from '../../types/tileIndicators';
 import type { TileMarker } from '../../types/tileMarkers';
@@ -43,6 +47,14 @@ export interface SceneOptions {
   tileGrid?: TileGridStyle | null;
   /** The Dynamic Line of Sight plugin's options; absent or `null` when it is off. */
   dynamicLineOfSight?: DynamicLineOfSightOptions | null;
+  /** The Path Marker plugin's options; absent or `null` when it is off. */
+  pathMarker?: PathMarkerOptions | null;
+  /** The Radius Markers plugin's options; absent or `null` when it is off. */
+  radiusMarkers?: RadiusMarkersOptions | null;
+  /** The Target True Tile plugin's options; absent or `null` when it is off. */
+  targetTrueTile?: TargetTrueTileOptions | null;
+  /** The Monster HP Percentage plugin's options; absent or `null` when it is off. */
+  monsterHpPercentage?: MonsterHpPercentageOptions | null;
   /** Currently armed manual spell name (if any), for Dynamic LoS range calculation. */
   manualCastSpell?: string | null;
   showNpcClickbox: boolean;

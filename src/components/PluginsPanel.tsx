@@ -27,6 +27,18 @@ import {
   swapCompactOrbs,
 } from '../types/compactOrbs';
 import {
+  type BossHealthIndicatorsOptions,
+  DEFAULT_BOSS_HEALTH_INDICATORS_OPTIONS,
+} from '../types/bossHealthIndicators';
+import {
+  type ColosseumHelperOptions,
+  DEFAULT_COLOSSEUM_HELPER_OPTIONS,
+} from '../types/colosseumHelper';
+import {
+  type ConsumableCooldownsOptions,
+  DEFAULT_CONSUMABLE_COOLDOWNS_OPTIONS,
+} from '../types/consumableCooldowns';
+import {
   DEFAULT_DYNAMIC_LOS_OPTIONS,
   DYNAMIC_LOS_FILL_OPACITY_MAX,
   DYNAMIC_LOS_RANGE_MAX,
@@ -36,6 +48,46 @@ import {
   DYNAMIC_LOS_WIDTH_STEP,
   type DynamicLineOfSightOptions,
 } from '../types/dynamicLineOfSight';
+import {
+  DEFAULT_MONSTER_HP_PERCENTAGE_OPTIONS,
+  MONSTER_HP_FORMATS,
+  MONSTER_HP_PLACEMENTS,
+  type MonsterHpPercentageOptions,
+} from '../types/monsterHpPercentage';
+import {
+  DEFAULT_PATH_MARKER_OPTIONS,
+  PATH_MARKER_FILL_MAX,
+  PATH_MARKER_WIDTH_MAX,
+  PATH_MARKER_WIDTH_MIN,
+  PATH_MARKER_WIDTH_STEP,
+  type PathMarkerOptions,
+} from '../types/pathMarker';
+import {
+  DEFAULT_RADIUS_MARKERS_OPTIONS,
+  RADIUS_MARKER_CUSTOM_MAX,
+  RADIUS_MARKER_CUSTOM_MIN,
+  RADIUS_MARKER_FILL_MAX,
+  RADIUS_MARKER_WIDTH_MAX,
+  RADIUS_MARKER_WIDTH_MIN,
+  RADIUS_MARKER_WIDTH_STEP,
+  type RadiusMarkersOptions,
+} from '../types/radiusMarkers';
+import {
+  DEFAULT_SPEC_REGEN_TIMER_OPTIONS,
+  type SpecRegenTimerOptions,
+} from '../types/specRegenTimer';
+import {
+  DEFAULT_SPELL_REMINDER_OPTIONS,
+  type SpellReminderOptions,
+} from '../types/spellReminder';
+import {
+  DEFAULT_TARGET_TRUE_TILE_OPTIONS,
+  TARGET_TRUE_TILE_FILL_MAX,
+  TARGET_TRUE_TILE_WIDTH_MAX,
+  TARGET_TRUE_TILE_WIDTH_MIN,
+  TARGET_TRUE_TILE_WIDTH_STEP,
+  type TargetTrueTileOptions,
+} from '../types/targetTrueTile';
 import {
   DEFAULT_ENTITY_HIDER_OPTIONS,
   ENTITY_HIDER_OPTION_LABELS,
@@ -400,6 +452,44 @@ interface PluginsPanelProps {
   onDynamicLineOfSightToggle: () => void;
   dynamicLineOfSight: DynamicLineOfSightOptions;
   onDynamicLineOfSightChange: (options: DynamicLineOfSightOptions) => void;
+  bossHealthIndicatorsEnabled?: boolean;
+  onBossHealthIndicatorsToggle?: () => void;
+  bossHealthIndicators?: BossHealthIndicatorsOptions;
+  onBossHealthIndicatorsChange?: (options: BossHealthIndicatorsOptions) => void;
+  colosseumHelperEnabled?: boolean;
+  onColosseumHelperToggle?: () => void;
+  colosseumHelper?: ColosseumHelperOptions;
+  onColosseumHelperChange?: (options: ColosseumHelperOptions) => void;
+  consumableCooldownsEnabled?: boolean;
+  onConsumableCooldownsToggle?: () => void;
+  consumableCooldowns?: ConsumableCooldownsOptions;
+  onConsumableCooldownsChange?: (options: ConsumableCooldownsOptions) => void;
+  monsterHpPercentageEnabled?: boolean;
+  onMonsterHpPercentageToggle?: () => void;
+  monsterHpPercentage?: MonsterHpPercentageOptions;
+  onMonsterHpPercentageChange?: (options: MonsterHpPercentageOptions) => void;
+  pathMarkerEnabled?: boolean;
+  onPathMarkerToggle?: () => void;
+  pathMarker?: PathMarkerOptions;
+  onPathMarkerChange?: (options: PathMarkerOptions) => void;
+  quickPrayerPreviewEnabled?: boolean;
+  onQuickPrayerPreviewToggle?: () => void;
+  radiusMarkersEnabled?: boolean;
+  onRadiusMarkersToggle?: () => void;
+  radiusMarkers?: RadiusMarkersOptions;
+  onRadiusMarkersChange?: (options: RadiusMarkersOptions) => void;
+  specRegenTimerEnabled?: boolean;
+  onSpecRegenTimerToggle?: () => void;
+  specRegenTimer?: SpecRegenTimerOptions;
+  onSpecRegenTimerChange?: (options: SpecRegenTimerOptions) => void;
+  spellReminderEnabled?: boolean;
+  onSpellReminderToggle?: () => void;
+  spellReminder?: SpellReminderOptions;
+  onSpellReminderChange?: (options: SpellReminderOptions) => void;
+  targetTrueTileEnabled?: boolean;
+  onTargetTrueTileToggle?: () => void;
+  targetTrueTile?: TargetTrueTileOptions;
+  onTargetTrueTileChange?: (options: TargetTrueTileOptions) => void;
   statusBarsEnabled: boolean;
   onStatusBarsToggle: () => void;
   statusBarsShowValues: boolean;
@@ -1354,6 +1444,44 @@ const PluginsPanelContent: React.FC<PluginsPanelProps> = ({
   onDynamicLineOfSightToggle,
   dynamicLineOfSight,
   onDynamicLineOfSightChange,
+  bossHealthIndicatorsEnabled = false,
+  onBossHealthIndicatorsToggle = () => {},
+  bossHealthIndicators = DEFAULT_BOSS_HEALTH_INDICATORS_OPTIONS,
+  onBossHealthIndicatorsChange = () => {},
+  colosseumHelperEnabled = false,
+  onColosseumHelperToggle = () => {},
+  colosseumHelper = DEFAULT_COLOSSEUM_HELPER_OPTIONS,
+  onColosseumHelperChange = () => {},
+  consumableCooldownsEnabled = false,
+  onConsumableCooldownsToggle = () => {},
+  consumableCooldowns = DEFAULT_CONSUMABLE_COOLDOWNS_OPTIONS,
+  onConsumableCooldownsChange = () => {},
+  monsterHpPercentageEnabled = false,
+  onMonsterHpPercentageToggle = () => {},
+  monsterHpPercentage = DEFAULT_MONSTER_HP_PERCENTAGE_OPTIONS,
+  onMonsterHpPercentageChange = () => {},
+  pathMarkerEnabled = false,
+  onPathMarkerToggle = () => {},
+  pathMarker = DEFAULT_PATH_MARKER_OPTIONS,
+  onPathMarkerChange = () => {},
+  quickPrayerPreviewEnabled = false,
+  onQuickPrayerPreviewToggle = () => {},
+  radiusMarkersEnabled = false,
+  onRadiusMarkersToggle = () => {},
+  radiusMarkers = DEFAULT_RADIUS_MARKERS_OPTIONS,
+  onRadiusMarkersChange = () => {},
+  specRegenTimerEnabled = false,
+  onSpecRegenTimerToggle = () => {},
+  specRegenTimer = DEFAULT_SPEC_REGEN_TIMER_OPTIONS,
+  onSpecRegenTimerChange = () => {},
+  spellReminderEnabled = false,
+  onSpellReminderToggle = () => {},
+  spellReminder = DEFAULT_SPELL_REMINDER_OPTIONS,
+  onSpellReminderChange = () => {},
+  targetTrueTileEnabled = false,
+  onTargetTrueTileToggle = () => {},
+  targetTrueTile = DEFAULT_TARGET_TRUE_TILE_OPTIONS,
+  onTargetTrueTileChange = () => {},
   statusBarsEnabled,
   onStatusBarsToggle,
   statusBarsShowValues,
@@ -1429,6 +1557,7 @@ const PluginsPanelContent: React.FC<PluginsPanelProps> = ({
   const showHpTracker = isEncounterPluginShown('tzhaarHpTracker', encounterKind);
   const showInfernoAdditions = isEncounterPluginShown('infernoAdditions', encounterKind);
   const showColosseumAdditions = isEncounterPluginShown('colosseumAdditions', encounterKind);
+  const showColosseumHelper = isEncounterPluginShown('colosseumHelper', encounterKind);
   const showSetTimer = !!setTimer && isEncounterPluginShown('setTimer', encounterKind);
   const showLeviathanAdditions = isEncounterPluginShown('leviathanAdditions', encounterKind);
   const showVardorvisAdditions = isEncounterPluginShown('vardorvisAdditions', encounterKind);
@@ -1438,6 +1567,7 @@ const PluginsPanelContent: React.FC<PluginsPanelProps> = ({
     showHpTracker ||
     showInfernoAdditions ||
     showColosseumAdditions ||
+    showColosseumHelper ||
     showSetTimer ||
     showLeviathanAdditions ||
     showVardorvisAdditions ||
@@ -1619,6 +1749,109 @@ const PluginsPanelContent: React.FC<PluginsPanelProps> = ({
                   options={colosseumAdditions}
                   onChange={onColosseumAdditionsChange}
                 />
+              </PluginRow>
+            )}
+
+            {showColosseumHelper && (
+              <PluginRow
+                label="Fortis Colosseum"
+                pluginKey="colosseumHelper"
+                scope={ENCOUNTER_PLUGINS.colosseumHelper.label}
+                isOn={colosseumHelperEnabled}
+                onToggle={onColosseumHelperToggle}
+                expanded={expandedPlugins.colosseumHelper}
+                onToggleExpand={() => toggleExpand('colosseumHelper')}
+              >
+                <SettingRow
+                  isModified={
+                    colosseumHelper.showReinforcementTimer !== DEFAULT_COLOSSEUM_HELPER_OPTIONS.showReinforcementTimer
+                  }
+                  onReset={() =>
+                    onColosseumHelperChange({
+                      ...colosseumHelper,
+                      showReinforcementTimer: DEFAULT_COLOSSEUM_HELPER_OPTIONS.showReinforcementTimer,
+                    })
+                  }
+                  searchId={pluginSearchId('colosseumHelper', 'Reinforcement timer')}
+                >
+                  <OsrsCheckbox
+                    label="Reinforcement timer (T+66)"
+                    checked={colosseumHelper.showReinforcementTimer}
+                    onChange={() =>
+                      onColosseumHelperChange({
+                        ...colosseumHelper,
+                        showReinforcementTimer: !colosseumHelper.showReinforcementTimer,
+                      })
+                    }
+                  />
+                </SettingRow>
+                <SettingRow
+                  isModified={
+                    colosseumHelper.reinforcementInTicks !== DEFAULT_COLOSSEUM_HELPER_OPTIONS.reinforcementInTicks
+                  }
+                  onReset={() =>
+                    onColosseumHelperChange({
+                      ...colosseumHelper,
+                      reinforcementInTicks: DEFAULT_COLOSSEUM_HELPER_OPTIONS.reinforcementInTicks,
+                    })
+                  }
+                  searchId={pluginSearchId('colosseumHelper', 'Show in ticks')}
+                >
+                  <OsrsCheckbox
+                    label="Show reinforcement timer in ticks"
+                    checked={colosseumHelper.reinforcementInTicks}
+                    onChange={() =>
+                      onColosseumHelperChange({
+                        ...colosseumHelper,
+                        reinforcementInTicks: !colosseumHelper.reinforcementInTicks,
+                      })
+                    }
+                  />
+                </SettingRow>
+                <SettingRow
+                  isModified={colosseumHelper.showDoomCounter !== DEFAULT_COLOSSEUM_HELPER_OPTIONS.showDoomCounter}
+                  onReset={() =>
+                    onColosseumHelperChange({
+                      ...colosseumHelper,
+                      showDoomCounter: DEFAULT_COLOSSEUM_HELPER_OPTIONS.showDoomCounter,
+                    })
+                  }
+                  searchId={pluginSearchId('colosseumHelper', 'Doom stacks')}
+                >
+                  <OsrsCheckbox
+                    label="Doom stacks infobox"
+                    checked={colosseumHelper.showDoomCounter}
+                    onChange={() =>
+                      onColosseumHelperChange({
+                        ...colosseumHelper,
+                        showDoomCounter: !colosseumHelper.showDoomCounter,
+                      })
+                    }
+                  />
+                </SettingRow>
+                <SettingRow
+                  isModified={
+                    colosseumHelper.showSolGrappleAlert !== DEFAULT_COLOSSEUM_HELPER_OPTIONS.showSolGrappleAlert
+                  }
+                  onReset={() =>
+                    onColosseumHelperChange({
+                      ...colosseumHelper,
+                      showSolGrappleAlert: DEFAULT_COLOSSEUM_HELPER_OPTIONS.showSolGrappleAlert,
+                    })
+                  }
+                  searchId={pluginSearchId('colosseumHelper', 'Sol grapple alert')}
+                >
+                  <OsrsCheckbox
+                    label="Sol grapple alert"
+                    checked={colosseumHelper.showSolGrappleAlert}
+                    onChange={() =>
+                      onColosseumHelperChange({
+                        ...colosseumHelper,
+                        showSolGrappleAlert: !colosseumHelper.showSolGrappleAlert,
+                      })
+                    }
+                  />
+                </SettingRow>
               </PluginRow>
             )}
 
@@ -2016,6 +2249,116 @@ const PluginsPanelContent: React.FC<PluginsPanelProps> = ({
             </PluginRow>
 
             <PluginRow
+              label="Boss Health Indicators"
+              pluginKey="bossHealthIndicators"
+              isOn={bossHealthIndicatorsEnabled}
+              onToggle={onBossHealthIndicatorsToggle}
+              expanded={expandedPlugins.bossHealthIndicators}
+              onToggleExpand={() => toggleExpand('bossHealthIndicators')}
+            >
+              <SettingRow
+                isModified={
+                  bossHealthIndicators.showBossThresholds !==
+                  DEFAULT_BOSS_HEALTH_INDICATORS_OPTIONS.showBossThresholds
+                }
+                onReset={() =>
+                  onBossHealthIndicatorsChange({
+                    ...bossHealthIndicators,
+                    showBossThresholds: DEFAULT_BOSS_HEALTH_INDICATORS_OPTIONS.showBossThresholds,
+                  })
+                }
+                searchId={pluginSearchId('bossHealthIndicators', 'Boss phase markers')}
+              >
+                <OsrsCheckbox
+                  label="Boss phase markers"
+                  checked={bossHealthIndicators.showBossThresholds}
+                  onChange={() =>
+                    onBossHealthIndicatorsChange({
+                      ...bossHealthIndicators,
+                      showBossThresholds: !bossHealthIndicators.showBossThresholds,
+                    })
+                  }
+                />
+              </SettingRow>
+              <SettingRow
+                isModified={
+                  bossHealthIndicators.customPercentages !==
+                  DEFAULT_BOSS_HEALTH_INDICATORS_OPTIONS.customPercentages
+                }
+                onReset={() =>
+                  onBossHealthIndicatorsChange({
+                    ...bossHealthIndicators,
+                    customPercentages: DEFAULT_BOSS_HEALTH_INDICATORS_OPTIONS.customPercentages,
+                  })
+                }
+                searchId={pluginSearchId('bossHealthIndicators', 'Custom percentages')}
+              >
+                <div className="plugin-setting-row">
+                  <span className="plugin-setting-label">Custom %:</span>
+                  <input
+                    type="text"
+                    className="osrs-number-input"
+                    style={{ width: 96, textAlign: 'left', paddingInline: 6 }}
+                    placeholder="25, 50, 75"
+                    aria-label="Custom percentages"
+                    value={bossHealthIndicators.customPercentages}
+                    onChange={(e) =>
+                      onBossHealthIndicatorsChange({
+                        ...bossHealthIndicators,
+                        customPercentages: e.target.value,
+                      })
+                    }
+                  />
+                </div>
+              </SettingRow>
+              <SettingRow
+                isModified={
+                  bossHealthIndicators.markerColor.toLowerCase() !==
+                  DEFAULT_BOSS_HEALTH_INDICATORS_OPTIONS.markerColor
+                }
+                onReset={() =>
+                  onBossHealthIndicatorsChange({
+                    ...bossHealthIndicators,
+                    markerColor: DEFAULT_BOSS_HEALTH_INDICATORS_OPTIONS.markerColor,
+                  })
+                }
+                searchId={pluginSearchId('bossHealthIndicators', 'Marker color')}
+              >
+                <div className="plugin-setting-row">
+                  <span className="plugin-setting-label">Marker color:</span>
+                  <TileIndicatorColorInput
+                    color={bossHealthIndicators.markerColor}
+                    onCommit={(color) =>
+                      onBossHealthIndicatorsChange({ ...bossHealthIndicators, markerColor: color.toLowerCase() })
+                    }
+                    onMouseDown={blockNonLeftClick}
+                  />
+                </div>
+              </SettingRow>
+              <SettingRow
+                isModified={bossHealthIndicators.showLabels !== DEFAULT_BOSS_HEALTH_INDICATORS_OPTIONS.showLabels}
+                onReset={() =>
+                  onBossHealthIndicatorsChange({
+                    ...bossHealthIndicators,
+                    showLabels: DEFAULT_BOSS_HEALTH_INDICATORS_OPTIONS.showLabels,
+                  })
+                }
+                searchId={pluginSearchId('bossHealthIndicators', 'Show labels')}
+              >
+                <OsrsCheckbox
+                  label="Show labels"
+                  checked={bossHealthIndicators.showLabels}
+                  onChange={() =>
+                    onBossHealthIndicatorsChange({
+                      ...bossHealthIndicators,
+                      showLabels: !bossHealthIndicators.showLabels,
+                    })
+                  }
+                />
+              </SettingRow>
+            </PluginRow>
+
+            <PluginRow
               label="Camera"
               pluginKey="camera"
               isOn={cameraPluginEnabled}
@@ -2269,6 +2612,123 @@ const PluginsPanelContent: React.FC<PluginsPanelProps> = ({
                         : `Click another orb to swap it with ${COMPACT_ORB_LABELS[compactOrbSwapPick]}.`}
                     </div>
                   )}
+                </div>
+              </SettingRow>
+            </PluginRow>
+
+            <PluginRow
+              label="Consumable Cooldowns"
+              pluginKey="consumableCooldowns"
+              isOn={consumableCooldownsEnabled}
+              onToggle={onConsumableCooldownsToggle}
+              expanded={expandedPlugins.consumableCooldowns}
+              onToggleExpand={() => toggleExpand('consumableCooldowns')}
+            >
+              <SettingRow
+                isModified={consumableCooldowns.showFood !== DEFAULT_CONSUMABLE_COOLDOWNS_OPTIONS.showFood}
+                onReset={() =>
+                  onConsumableCooldownsChange({
+                    ...consumableCooldowns,
+                    showFood: DEFAULT_CONSUMABLE_COOLDOWNS_OPTIONS.showFood,
+                  })
+                }
+                searchId={pluginSearchId('consumableCooldowns', 'Show food')}
+              >
+                <OsrsCheckbox
+                  label="Show food"
+                  checked={consumableCooldowns.showFood}
+                  onChange={() =>
+                    onConsumableCooldownsChange({
+                      ...consumableCooldowns,
+                      showFood: !consumableCooldowns.showFood,
+                    })
+                  }
+                />
+              </SettingRow>
+              <SettingRow
+                isModified={consumableCooldowns.showComboFood !== DEFAULT_CONSUMABLE_COOLDOWNS_OPTIONS.showComboFood}
+                onReset={() =>
+                  onConsumableCooldownsChange({
+                    ...consumableCooldowns,
+                    showComboFood: DEFAULT_CONSUMABLE_COOLDOWNS_OPTIONS.showComboFood,
+                  })
+                }
+                searchId={pluginSearchId('consumableCooldowns', 'Show combo food')}
+              >
+                <OsrsCheckbox
+                  label="Show combo food"
+                  checked={consumableCooldowns.showComboFood}
+                  onChange={() =>
+                    onConsumableCooldownsChange({
+                      ...consumableCooldowns,
+                      showComboFood: !consumableCooldowns.showComboFood,
+                    })
+                  }
+                />
+              </SettingRow>
+              <SettingRow
+                isModified={consumableCooldowns.showPotions !== DEFAULT_CONSUMABLE_COOLDOWNS_OPTIONS.showPotions}
+                onReset={() =>
+                  onConsumableCooldownsChange({
+                    ...consumableCooldowns,
+                    showPotions: DEFAULT_CONSUMABLE_COOLDOWNS_OPTIONS.showPotions,
+                  })
+                }
+                searchId={pluginSearchId('consumableCooldowns', 'Show potions')}
+              >
+                <OsrsCheckbox
+                  label="Show potions"
+                  checked={consumableCooldowns.showPotions}
+                  onChange={() =>
+                    onConsumableCooldownsChange({
+                      ...consumableCooldowns,
+                      showPotions: !consumableCooldowns.showPotions,
+                    })
+                  }
+                />
+              </SettingRow>
+              <SettingRow
+                isModified={consumableCooldowns.showTicks !== DEFAULT_CONSUMABLE_COOLDOWNS_OPTIONS.showTicks}
+                onReset={() =>
+                  onConsumableCooldownsChange({
+                    ...consumableCooldowns,
+                    showTicks: DEFAULT_CONSUMABLE_COOLDOWNS_OPTIONS.showTicks,
+                  })
+                }
+                searchId={pluginSearchId('consumableCooldowns', 'Display in ticks')}
+              >
+                <OsrsCheckbox
+                  label="Display in ticks"
+                  checked={consumableCooldowns.showTicks}
+                  onChange={() =>
+                    onConsumableCooldownsChange({
+                      ...consumableCooldowns,
+                      showTicks: !consumableCooldowns.showTicks,
+                    })
+                  }
+                />
+              </SettingRow>
+              <SettingRow
+                isModified={
+                  consumableCooldowns.textColor.toLowerCase() !== DEFAULT_CONSUMABLE_COOLDOWNS_OPTIONS.textColor
+                }
+                onReset={() =>
+                  onConsumableCooldownsChange({
+                    ...consumableCooldowns,
+                    textColor: DEFAULT_CONSUMABLE_COOLDOWNS_OPTIONS.textColor,
+                  })
+                }
+                searchId={pluginSearchId('consumableCooldowns', 'Text color')}
+              >
+                <div className="plugin-setting-row">
+                  <span className="plugin-setting-label">Text color:</span>
+                  <TileIndicatorColorInput
+                    color={consumableCooldowns.textColor}
+                    onCommit={(color) =>
+                      onConsumableCooldownsChange({ ...consumableCooldowns, textColor: color.toLowerCase() })
+                    }
+                    onMouseDown={blockNonLeftClick}
+                  />
                 </div>
               </SettingRow>
             </PluginRow>
@@ -2869,6 +3329,162 @@ const PluginsPanelContent: React.FC<PluginsPanelProps> = ({
             </PluginRow>
 
             <PluginRow
+              label="Monster Health Percentage"
+              pluginKey="monsterHpPercentage"
+              isOn={monsterHpPercentageEnabled}
+              onToggle={onMonsterHpPercentageToggle}
+              expanded={expandedPlugins.monsterHpPercentage}
+              onToggleExpand={() => toggleExpand('monsterHpPercentage')}
+            >
+              <div className="plugin-group" data-search-id={pluginSearchId('monsterHpPercentage', 'Format')}>
+                <div className="plugin-group-label">Format</div>
+                <SettingRow
+                  // Anchored on its group, so a reveal marks the title with it.
+                  searchId={null}
+                  isModified={monsterHpPercentage.format !== DEFAULT_MONSTER_HP_PERCENTAGE_OPTIONS.format}
+                  onReset={() =>
+                    onMonsterHpPercentageChange({
+                      ...monsterHpPercentage,
+                      format: DEFAULT_MONSTER_HP_PERCENTAGE_OPTIONS.format,
+                    })
+                  }
+                >
+                  <select
+                    value={monsterHpPercentage.format}
+                    onChange={(event) => {
+                      const format = MONSTER_HP_FORMATS.find((option) => option.value === event.target.value)?.value;
+                      if (format) onMonsterHpPercentageChange({ ...monsterHpPercentage, format });
+                    }}
+                    className="select-input"
+                    aria-label="Monster HP format"
+                  >
+                    {MONSTER_HP_FORMATS.map((option) => (
+                      <option key={option.value} value={option.value}>
+                        {option.label}
+                      </option>
+                    ))}
+                  </select>
+                </SettingRow>
+              </div>
+              <SettingRow
+                isModified={monsterHpPercentage.showDecimals !== DEFAULT_MONSTER_HP_PERCENTAGE_OPTIONS.showDecimals}
+                onReset={() =>
+                  onMonsterHpPercentageChange({
+                    ...monsterHpPercentage,
+                    showDecimals: DEFAULT_MONSTER_HP_PERCENTAGE_OPTIONS.showDecimals,
+                  })
+                }
+                searchId={pluginSearchId('monsterHpPercentage', 'Show decimals')}
+              >
+                <OsrsCheckbox
+                  label="Show decimals"
+                  checked={monsterHpPercentage.showDecimals}
+                  onChange={() =>
+                    onMonsterHpPercentageChange({
+                      ...monsterHpPercentage,
+                      showDecimals: !monsterHpPercentage.showDecimals,
+                    })
+                  }
+                />
+              </SettingRow>
+              <SettingRow
+                isModified={monsterHpPercentage.hideFullHp !== DEFAULT_MONSTER_HP_PERCENTAGE_OPTIONS.hideFullHp}
+                onReset={() =>
+                  onMonsterHpPercentageChange({
+                    ...monsterHpPercentage,
+                    hideFullHp: DEFAULT_MONSTER_HP_PERCENTAGE_OPTIONS.hideFullHp,
+                  })
+                }
+                searchId={pluginSearchId('monsterHpPercentage', 'Hide undamaged')}
+              >
+                <OsrsCheckbox
+                  label="Hide full HP"
+                  checked={monsterHpPercentage.hideFullHp}
+                  onChange={() =>
+                    onMonsterHpPercentageChange({
+                      ...monsterHpPercentage,
+                      hideFullHp: !monsterHpPercentage.hideFullHp,
+                    })
+                  }
+                />
+              </SettingRow>
+              <SettingRow
+                isModified={monsterHpPercentage.colorByHp !== DEFAULT_MONSTER_HP_PERCENTAGE_OPTIONS.colorByHp}
+                onReset={() =>
+                  onMonsterHpPercentageChange({
+                    ...monsterHpPercentage,
+                    colorByHp: DEFAULT_MONSTER_HP_PERCENTAGE_OPTIONS.colorByHp,
+                  })
+                }
+                searchId={pluginSearchId('monsterHpPercentage', 'Color by health')}
+              >
+                <OsrsCheckbox
+                  label="Color by HP"
+                  checked={monsterHpPercentage.colorByHp}
+                  onChange={() =>
+                    onMonsterHpPercentageChange({
+                      ...monsterHpPercentage,
+                      colorByHp: !monsterHpPercentage.colorByHp,
+                    })
+                  }
+                />
+              </SettingRow>
+              <SettingRow
+                isModified={monsterHpPercentage.showInMenu !== DEFAULT_MONSTER_HP_PERCENTAGE_OPTIONS.showInMenu}
+                onReset={() =>
+                  onMonsterHpPercentageChange({
+                    ...monsterHpPercentage,
+                    showInMenu: DEFAULT_MONSTER_HP_PERCENTAGE_OPTIONS.showInMenu,
+                  })
+                }
+                searchId={pluginSearchId('monsterHpPercentage', 'Show in menu')}
+              >
+                <OsrsCheckbox
+                  label="Show in menu & hover"
+                  checked={monsterHpPercentage.showInMenu}
+                  onChange={() =>
+                    onMonsterHpPercentageChange({
+                      ...monsterHpPercentage,
+                      showInMenu: !monsterHpPercentage.showInMenu,
+                    })
+                  }
+                />
+              </SettingRow>
+              <div className="plugin-group" data-search-id={pluginSearchId('monsterHpPercentage', 'Placement')}>
+                <div className="plugin-group-label">Placement</div>
+                <SettingRow
+                  // Anchored on its group, so a reveal marks the title with it.
+                  searchId={null}
+                  isModified={monsterHpPercentage.placement !== DEFAULT_MONSTER_HP_PERCENTAGE_OPTIONS.placement}
+                  onReset={() =>
+                    onMonsterHpPercentageChange({
+                      ...monsterHpPercentage,
+                      placement: DEFAULT_MONSTER_HP_PERCENTAGE_OPTIONS.placement,
+                    })
+                  }
+                >
+                  <select
+                    value={monsterHpPercentage.placement}
+                    onChange={(event) => {
+                      const placement = MONSTER_HP_PLACEMENTS.find(
+                        (option) => option.value === event.target.value,
+                      )?.value;
+                      if (placement) onMonsterHpPercentageChange({ ...monsterHpPercentage, placement });
+                    }}
+                    className="select-input"
+                    aria-label="Monster HP placement"
+                  >
+                    {MONSTER_HP_PLACEMENTS.map((option) => (
+                      <option key={option.value} value={option.value}>
+                        {option.label}
+                      </option>
+                    ))}
+                  </select>
+                </SettingRow>
+              </div>
+            </PluginRow>
+
+            <PluginRow
               label="NPC Highlights"
               pluginKey="npcHighlights"
               isOn={showNpcHighlights}
@@ -2967,6 +3583,152 @@ const PluginsPanelContent: React.FC<PluginsPanelProps> = ({
             </PluginRow>
 
             <PluginRow
+              label="Path Marker"
+              pluginKey="pathMarker"
+              isOn={pathMarkerEnabled}
+              onToggle={onPathMarkerToggle}
+              expanded={expandedPlugins.pathMarker}
+              onToggleExpand={() => toggleExpand('pathMarker')}
+            >
+              <SettingRow
+                isModified={pathMarker.showDestinationPath !== DEFAULT_PATH_MARKER_OPTIONS.showDestinationPath}
+                onReset={() =>
+                  onPathMarkerChange({
+                    ...pathMarker,
+                    showDestinationPath: DEFAULT_PATH_MARKER_OPTIONS.showDestinationPath,
+                  })
+                }
+                searchId={pluginSearchId('pathMarker', 'Destination path')}
+              >
+                <OsrsCheckbox
+                  label="Destination path"
+                  checked={pathMarker.showDestinationPath}
+                  onChange={() =>
+                    onPathMarkerChange({
+                      ...pathMarker,
+                      showDestinationPath: !pathMarker.showDestinationPath,
+                    })
+                  }
+                />
+              </SettingRow>
+              <SettingRow
+                isModified={pathMarker.showHoveredPath !== DEFAULT_PATH_MARKER_OPTIONS.showHoveredPath}
+                onReset={() =>
+                  onPathMarkerChange({
+                    ...pathMarker,
+                    showHoveredPath: DEFAULT_PATH_MARKER_OPTIONS.showHoveredPath,
+                  })
+                }
+                searchId={pluginSearchId('pathMarker', 'Hovered path')}
+              >
+                <OsrsCheckbox
+                  label="Hovered tile path"
+                  checked={pathMarker.showHoveredPath}
+                  onChange={() =>
+                    onPathMarkerChange({
+                      ...pathMarker,
+                      showHoveredPath: !pathMarker.showHoveredPath,
+                    })
+                  }
+                />
+              </SettingRow>
+              <SettingRow
+                isModified={pathMarker.destinationColor.toLowerCase() !== DEFAULT_PATH_MARKER_OPTIONS.destinationColor}
+                onReset={() =>
+                  onPathMarkerChange({
+                    ...pathMarker,
+                    destinationColor: DEFAULT_PATH_MARKER_OPTIONS.destinationColor,
+                  })
+                }
+                searchId={pluginSearchId('pathMarker', 'Destination color')}
+              >
+                <div className="plugin-setting-row">
+                  <span className="plugin-setting-label">Destination color:</span>
+                  <TileIndicatorColorInput
+                    color={pathMarker.destinationColor}
+                    onCommit={(color) =>
+                      onPathMarkerChange({ ...pathMarker, destinationColor: color.toLowerCase() })
+                    }
+                    onMouseDown={blockNonLeftClick}
+                  />
+                </div>
+              </SettingRow>
+              <SettingRow
+                isModified={pathMarker.hoveredColor.toLowerCase() !== DEFAULT_PATH_MARKER_OPTIONS.hoveredColor}
+                onReset={() =>
+                  onPathMarkerChange({
+                    ...pathMarker,
+                    hoveredColor: DEFAULT_PATH_MARKER_OPTIONS.hoveredColor,
+                  })
+                }
+                searchId={pluginSearchId('pathMarker', 'Hovered color')}
+              >
+                <div className="plugin-setting-row">
+                  <span className="plugin-setting-label">Hovered color:</span>
+                  <TileIndicatorColorInput
+                    color={pathMarker.hoveredColor}
+                    onCommit={(color) => onPathMarkerChange({ ...pathMarker, hoveredColor: color.toLowerCase() })}
+                    onMouseDown={blockNonLeftClick}
+                  />
+                </div>
+              </SettingRow>
+              <SettingRow
+                isModified={Math.abs(pathMarker.fillOpacity - DEFAULT_PATH_MARKER_OPTIONS.fillOpacity) > 0.005}
+                onReset={() =>
+                  onPathMarkerChange({
+                    ...pathMarker,
+                    fillOpacity: DEFAULT_PATH_MARKER_OPTIONS.fillOpacity,
+                  })
+                }
+                searchId={pluginSearchId('pathMarker', 'Fill opacity')}
+              >
+                <div className="plugin-setting-row">
+                  <span className="plugin-setting-label">Fill opacity ({Math.round(pathMarker.fillOpacity * 100)}%):</span>
+                  <OsrsNumberInput
+                    min={0}
+                    max={Math.round(PATH_MARKER_FILL_MAX * 100)}
+                    step={5}
+                    value={Math.round(pathMarker.fillOpacity * 100)}
+                    onMouseDown={blockNonLeftClick}
+                    onChange={(e) => {
+                      const pct = parseFloat(e.target.value);
+                      if (Number.isFinite(pct) && pct >= 0 && pct <= PATH_MARKER_FILL_MAX * 100) {
+                        onPathMarkerChange({ ...pathMarker, fillOpacity: pct / 100 });
+                      }
+                    }}
+                  />
+                </div>
+              </SettingRow>
+              <SettingRow
+                isModified={pathMarker.outlineWidth !== DEFAULT_PATH_MARKER_OPTIONS.outlineWidth}
+                onReset={() =>
+                  onPathMarkerChange({
+                    ...pathMarker,
+                    outlineWidth: DEFAULT_PATH_MARKER_OPTIONS.outlineWidth,
+                  })
+                }
+                searchId={pluginSearchId('pathMarker', 'Outline width')}
+              >
+                <div className="plugin-setting-row">
+                  <span className="plugin-setting-label">Outline width:</span>
+                  <OsrsNumberInput
+                    min={PATH_MARKER_WIDTH_MIN}
+                    max={PATH_MARKER_WIDTH_MAX}
+                    step={PATH_MARKER_WIDTH_STEP}
+                    value={pathMarker.outlineWidth}
+                    onMouseDown={blockNonLeftClick}
+                    onChange={(e) => {
+                      const val = parseFloat(e.target.value);
+                      if (Number.isFinite(val) && val >= PATH_MARKER_WIDTH_MIN && val <= PATH_MARKER_WIDTH_MAX) {
+                        onPathMarkerChange({ ...pathMarker, outlineWidth: val });
+                      }
+                    }}
+                  />
+                </div>
+              </SettingRow>
+            </PluginRow>
+
+            <PluginRow
               label="Prayer"
               pluginKey="prayer"
               isOn={prayerEnabled}
@@ -3011,6 +3773,397 @@ const PluginsPanelContent: React.FC<PluginsPanelProps> = ({
               expanded={expandedPlugins.prayerFlickHelper}
               onToggleExpand={() => toggleExpand('prayerFlickHelper')}
             />
+
+            <PluginRow
+              label="Quick Prayer Preview"
+              pluginKey="quickPrayerPreview"
+              isOn={quickPrayerPreviewEnabled}
+              onToggle={onQuickPrayerPreviewToggle}
+              expanded={expandedPlugins.quickPrayerPreview}
+              onToggleExpand={() => toggleExpand('quickPrayerPreview')}
+            />
+
+            <PluginRow
+              label="Radius Markers"
+              pluginKey="radiusMarkers"
+              isOn={radiusMarkersEnabled}
+              onToggle={onRadiusMarkersToggle}
+              expanded={expandedPlugins.radiusMarkers}
+              onToggleExpand={() => toggleExpand('radiusMarkers')}
+            >
+              <SettingRow
+                isModified={radiusMarkers.showAttackRange !== DEFAULT_RADIUS_MARKERS_OPTIONS.showAttackRange}
+                onReset={() =>
+                  onRadiusMarkersChange({
+                    ...radiusMarkers,
+                    showAttackRange: DEFAULT_RADIUS_MARKERS_OPTIONS.showAttackRange,
+                  })
+                }
+                searchId={pluginSearchId('radiusMarkers', 'Attack range')}
+              >
+                <OsrsCheckbox
+                  label="Attack range"
+                  checked={radiusMarkers.showAttackRange}
+                  onChange={() =>
+                    onRadiusMarkersChange({
+                      ...radiusMarkers,
+                      showAttackRange: !radiusMarkers.showAttackRange,
+                    })
+                  }
+                />
+              </SettingRow>
+              <SettingRow
+                isModified={radiusMarkers.showMeleeRange !== DEFAULT_RADIUS_MARKERS_OPTIONS.showMeleeRange}
+                onReset={() =>
+                  onRadiusMarkersChange({
+                    ...radiusMarkers,
+                    showMeleeRange: DEFAULT_RADIUS_MARKERS_OPTIONS.showMeleeRange,
+                  })
+                }
+                searchId={pluginSearchId('radiusMarkers', 'Melee range')}
+              >
+                <OsrsCheckbox
+                  label="Melee range (1 tile)"
+                  checked={radiusMarkers.showMeleeRange}
+                  onChange={() =>
+                    onRadiusMarkersChange({
+                      ...radiusMarkers,
+                      showMeleeRange: !radiusMarkers.showMeleeRange,
+                    })
+                  }
+                />
+              </SettingRow>
+              <SettingRow
+                isModified={radiusMarkers.onlyTarget !== DEFAULT_RADIUS_MARKERS_OPTIONS.onlyTarget}
+                onReset={() =>
+                  onRadiusMarkersChange({
+                    ...radiusMarkers,
+                    onlyTarget: DEFAULT_RADIUS_MARKERS_OPTIONS.onlyTarget,
+                  })
+                }
+                searchId={pluginSearchId('radiusMarkers', 'Target only')}
+              >
+                <OsrsCheckbox
+                  label="Target NPC only"
+                  checked={radiusMarkers.onlyTarget}
+                  onChange={() =>
+                    onRadiusMarkersChange({
+                      ...radiusMarkers,
+                      onlyTarget: !radiusMarkers.onlyTarget,
+                    })
+                  }
+                />
+              </SettingRow>
+              <SettingRow
+                isModified={radiusMarkers.customRadius !== DEFAULT_RADIUS_MARKERS_OPTIONS.customRadius}
+                onReset={() =>
+                  onRadiusMarkersChange({
+                    ...radiusMarkers,
+                    customRadius: DEFAULT_RADIUS_MARKERS_OPTIONS.customRadius,
+                  })
+                }
+                searchId={pluginSearchId('radiusMarkers', 'Custom radius')}
+              >
+                <div className="plugin-setting-row">
+                  <span className="plugin-setting-label">
+                    Custom ({radiusMarkers.customRadius === 0 ? 'Off' : `${radiusMarkers.customRadius}t`}):
+                  </span>
+                  <OsrsNumberInput
+                    min={RADIUS_MARKER_CUSTOM_MIN}
+                    max={RADIUS_MARKER_CUSTOM_MAX}
+                    step={1}
+                    value={radiusMarkers.customRadius}
+                    onMouseDown={blockNonLeftClick}
+                    onChange={(e) => {
+                      const val = parseInt(e.target.value, 10);
+                      if (!Number.isNaN(val) && val >= RADIUS_MARKER_CUSTOM_MIN && val <= RADIUS_MARKER_CUSTOM_MAX) {
+                        onRadiusMarkersChange({ ...radiusMarkers, customRadius: val });
+                      }
+                    }}
+                  />
+                </div>
+              </SettingRow>
+              <SettingRow
+                isModified={radiusMarkers.attackColor.toLowerCase() !== DEFAULT_RADIUS_MARKERS_OPTIONS.attackColor}
+                onReset={() =>
+                  onRadiusMarkersChange({
+                    ...radiusMarkers,
+                    attackColor: DEFAULT_RADIUS_MARKERS_OPTIONS.attackColor,
+                  })
+                }
+                searchId={pluginSearchId('radiusMarkers', 'Attack color')}
+              >
+                <div className="plugin-setting-row">
+                  <span className="plugin-setting-label">Attack color:</span>
+                  <TileIndicatorColorInput
+                    color={radiusMarkers.attackColor}
+                    onCommit={(color) => onRadiusMarkersChange({ ...radiusMarkers, attackColor: color.toLowerCase() })}
+                    onMouseDown={blockNonLeftClick}
+                  />
+                </div>
+              </SettingRow>
+              <SettingRow
+                isModified={radiusMarkers.meleeColor.toLowerCase() !== DEFAULT_RADIUS_MARKERS_OPTIONS.meleeColor}
+                onReset={() =>
+                  onRadiusMarkersChange({
+                    ...radiusMarkers,
+                    meleeColor: DEFAULT_RADIUS_MARKERS_OPTIONS.meleeColor,
+                  })
+                }
+                searchId={pluginSearchId('radiusMarkers', 'Melee color')}
+              >
+                <div className="plugin-setting-row">
+                  <span className="plugin-setting-label">Melee color:</span>
+                  <TileIndicatorColorInput
+                    color={radiusMarkers.meleeColor}
+                    onCommit={(color) => onRadiusMarkersChange({ ...radiusMarkers, meleeColor: color.toLowerCase() })}
+                    onMouseDown={blockNonLeftClick}
+                  />
+                </div>
+              </SettingRow>
+              <SettingRow
+                isModified={radiusMarkers.customColor.toLowerCase() !== DEFAULT_RADIUS_MARKERS_OPTIONS.customColor}
+                onReset={() =>
+                  onRadiusMarkersChange({
+                    ...radiusMarkers,
+                    customColor: DEFAULT_RADIUS_MARKERS_OPTIONS.customColor,
+                  })
+                }
+                searchId={pluginSearchId('radiusMarkers', 'Custom color')}
+              >
+                <div className="plugin-setting-row">
+                  <span className="plugin-setting-label">Custom color:</span>
+                  <TileIndicatorColorInput
+                    color={radiusMarkers.customColor}
+                    onCommit={(color) => onRadiusMarkersChange({ ...radiusMarkers, customColor: color.toLowerCase() })}
+                    onMouseDown={blockNonLeftClick}
+                  />
+                </div>
+              </SettingRow>
+              <SettingRow
+                isModified={Math.abs(radiusMarkers.fillOpacity - DEFAULT_RADIUS_MARKERS_OPTIONS.fillOpacity) > 0.005}
+                onReset={() =>
+                  onRadiusMarkersChange({
+                    ...radiusMarkers,
+                    fillOpacity: DEFAULT_RADIUS_MARKERS_OPTIONS.fillOpacity,
+                  })
+                }
+                searchId={pluginSearchId('radiusMarkers', 'Fill opacity')}
+              >
+                <div className="plugin-setting-row">
+                  <span className="plugin-setting-label">
+                    Fill opacity ({Math.round(radiusMarkers.fillOpacity * 100)}%):
+                  </span>
+                  <OsrsNumberInput
+                    min={0}
+                    max={Math.round(RADIUS_MARKER_FILL_MAX * 100)}
+                    step={5}
+                    value={Math.round(radiusMarkers.fillOpacity * 100)}
+                    onMouseDown={blockNonLeftClick}
+                    onChange={(e) => {
+                      const pct = parseFloat(e.target.value);
+                      if (Number.isFinite(pct) && pct >= 0 && pct <= RADIUS_MARKER_FILL_MAX * 100) {
+                        onRadiusMarkersChange({ ...radiusMarkers, fillOpacity: pct / 100 });
+                      }
+                    }}
+                  />
+                </div>
+              </SettingRow>
+              <SettingRow
+                isModified={radiusMarkers.outlineWidth !== DEFAULT_RADIUS_MARKERS_OPTIONS.outlineWidth}
+                onReset={() =>
+                  onRadiusMarkersChange({
+                    ...radiusMarkers,
+                    outlineWidth: DEFAULT_RADIUS_MARKERS_OPTIONS.outlineWidth,
+                  })
+                }
+                searchId={pluginSearchId('radiusMarkers', 'Outline width')}
+              >
+                <div className="plugin-setting-row">
+                  <span className="plugin-setting-label">Outline width:</span>
+                  <OsrsNumberInput
+                    min={RADIUS_MARKER_WIDTH_MIN}
+                    max={RADIUS_MARKER_WIDTH_MAX}
+                    step={RADIUS_MARKER_WIDTH_STEP}
+                    value={radiusMarkers.outlineWidth}
+                    onMouseDown={blockNonLeftClick}
+                    onChange={(e) => {
+                      const val = parseFloat(e.target.value);
+                      if (Number.isFinite(val) && val >= RADIUS_MARKER_WIDTH_MIN && val <= RADIUS_MARKER_WIDTH_MAX) {
+                        onRadiusMarkersChange({ ...radiusMarkers, outlineWidth: val });
+                      }
+                    }}
+                  />
+                </div>
+              </SettingRow>
+            </PluginRow>
+
+            <PluginRow
+              label="Spec Regen Timer"
+              pluginKey="specRegenTimer"
+              isOn={specRegenTimerEnabled}
+              onToggle={onSpecRegenTimerToggle}
+              expanded={expandedPlugins.specRegenTimer}
+              onToggleExpand={() => toggleExpand('specRegenTimer')}
+            >
+              <SettingRow
+                isModified={specRegenTimer.showNextRegen !== DEFAULT_SPEC_REGEN_TIMER_OPTIONS.showNextRegen}
+                onReset={() =>
+                  onSpecRegenTimerChange({
+                    ...specRegenTimer,
+                    showNextRegen: DEFAULT_SPEC_REGEN_TIMER_OPTIONS.showNextRegen,
+                  })
+                }
+                searchId={pluginSearchId('specRegenTimer', 'Show next regen')}
+              >
+                <OsrsCheckbox
+                  label="Show next +10% in tooltip"
+                  checked={specRegenTimer.showNextRegen}
+                  onChange={() =>
+                    onSpecRegenTimerChange({
+                      ...specRegenTimer,
+                      showNextRegen: !specRegenTimer.showNextRegen,
+                    })
+                  }
+                />
+              </SettingRow>
+              <SettingRow
+                isModified={specRegenTimer.showFullRegen !== DEFAULT_SPEC_REGEN_TIMER_OPTIONS.showFullRegen}
+                onReset={() =>
+                  onSpecRegenTimerChange({
+                    ...specRegenTimer,
+                    showFullRegen: DEFAULT_SPEC_REGEN_TIMER_OPTIONS.showFullRegen,
+                  })
+                }
+                searchId={pluginSearchId('specRegenTimer', 'Show full regen')}
+              >
+                <OsrsCheckbox
+                  label="Show full 100% in tooltip"
+                  checked={specRegenTimer.showFullRegen}
+                  onChange={() =>
+                    onSpecRegenTimerChange({
+                      ...specRegenTimer,
+                      showFullRegen: !specRegenTimer.showFullRegen,
+                    })
+                  }
+                />
+              </SettingRow>
+              <SettingRow
+                isModified={specRegenTimer.showInfobox !== DEFAULT_SPEC_REGEN_TIMER_OPTIONS.showInfobox}
+                onReset={() =>
+                  onSpecRegenTimerChange({
+                    ...specRegenTimer,
+                    showInfobox: DEFAULT_SPEC_REGEN_TIMER_OPTIONS.showInfobox,
+                  })
+                }
+                searchId={pluginSearchId('specRegenTimer', 'Show infobox')}
+              >
+                <OsrsCheckbox
+                  label="Show regen infobox"
+                  checked={specRegenTimer.showInfobox}
+                  onChange={() =>
+                    onSpecRegenTimerChange({
+                      ...specRegenTimer,
+                      showInfobox: !specRegenTimer.showInfobox,
+                    })
+                  }
+                />
+              </SettingRow>
+            </PluginRow>
+
+            <PluginRow
+              label="Spell Reminder"
+              pluginKey="spellReminder"
+              isOn={spellReminderEnabled}
+              onToggle={onSpellReminderToggle}
+              expanded={expandedPlugins.spellReminder}
+              onToggleExpand={() => toggleExpand('spellReminder')}
+            >
+              <SettingRow
+                isModified={spellReminder.showThrallTimer !== DEFAULT_SPELL_REMINDER_OPTIONS.showThrallTimer}
+                onReset={() =>
+                  onSpellReminderChange({
+                    ...spellReminder,
+                    showThrallTimer: DEFAULT_SPELL_REMINDER_OPTIONS.showThrallTimer,
+                  })
+                }
+                searchId={pluginSearchId('spellReminder', 'Active thrall timer')}
+              >
+                <OsrsCheckbox
+                  label="Active thrall timer"
+                  checked={spellReminder.showThrallTimer}
+                  onChange={() =>
+                    onSpellReminderChange({
+                      ...spellReminder,
+                      showThrallTimer: !spellReminder.showThrallTimer,
+                    })
+                  }
+                />
+              </SettingRow>
+              <SettingRow
+                isModified={spellReminder.remindThrall !== DEFAULT_SPELL_REMINDER_OPTIONS.remindThrall}
+                onReset={() =>
+                  onSpellReminderChange({
+                    ...spellReminder,
+                    remindThrall: DEFAULT_SPELL_REMINDER_OPTIONS.remindThrall,
+                  })
+                }
+                searchId={pluginSearchId('spellReminder', 'Thrall alert')}
+              >
+                <OsrsCheckbox
+                  label="Remind when thrall expires"
+                  checked={spellReminder.remindThrall}
+                  onChange={() =>
+                    onSpellReminderChange({
+                      ...spellReminder,
+                      remindThrall: !spellReminder.remindThrall,
+                    })
+                  }
+                />
+              </SettingRow>
+              <SettingRow
+                isModified={spellReminder.remindDeathCharge !== DEFAULT_SPELL_REMINDER_OPTIONS.remindDeathCharge}
+                onReset={() =>
+                  onSpellReminderChange({
+                    ...spellReminder,
+                    remindDeathCharge: DEFAULT_SPELL_REMINDER_OPTIONS.remindDeathCharge,
+                  })
+                }
+                searchId={pluginSearchId('spellReminder', 'Death Charge alert')}
+              >
+                <OsrsCheckbox
+                  label="Remind when Death Charge is ready"
+                  checked={spellReminder.remindDeathCharge}
+                  onChange={() =>
+                    onSpellReminderChange({
+                      ...spellReminder,
+                      remindDeathCharge: !spellReminder.remindDeathCharge,
+                    })
+                  }
+                />
+              </SettingRow>
+              <SettingRow
+                isModified={spellReminder.remindMarkOfDarkness !== DEFAULT_SPELL_REMINDER_OPTIONS.remindMarkOfDarkness}
+                onReset={() =>
+                  onSpellReminderChange({
+                    ...spellReminder,
+                    remindMarkOfDarkness: DEFAULT_SPELL_REMINDER_OPTIONS.remindMarkOfDarkness,
+                  })
+                }
+                searchId={pluginSearchId('spellReminder', 'Mark of Darkness alert')}
+              >
+                <OsrsCheckbox
+                  label="Remind when Mark of Darkness expires"
+                  checked={spellReminder.remindMarkOfDarkness}
+                  onChange={() =>
+                    onSpellReminderChange({
+                      ...spellReminder,
+                      remindMarkOfDarkness: !spellReminder.remindMarkOfDarkness,
+                    })
+                  }
+                />
+              </SettingRow>
+            </PluginRow>
 
             <PluginRow
               label="Status Bars"
@@ -3124,6 +4277,135 @@ const PluginsPanelContent: React.FC<PluginsPanelProps> = ({
                 onToggle={onAutoOverlayScaleToggle}
                 disabled={layoutReadOnly}
               />
+            </PluginRow>
+
+            <PluginRow
+              label="Target True Tile"
+              pluginKey="targetTrueTile"
+              isOn={targetTrueTileEnabled}
+              onToggle={onTargetTrueTileToggle}
+              expanded={expandedPlugins.targetTrueTile}
+              onToggleExpand={() => toggleExpand('targetTrueTile')}
+            >
+              <SettingRow
+                isModified={targetTrueTile.color.toLowerCase() !== DEFAULT_TARGET_TRUE_TILE_OPTIONS.color}
+                onReset={() =>
+                  onTargetTrueTileChange({
+                    ...targetTrueTile,
+                    color: DEFAULT_TARGET_TRUE_TILE_OPTIONS.color,
+                  })
+                }
+                searchId={pluginSearchId('targetTrueTile', 'Color')}
+              >
+                <div className="plugin-setting-row">
+                  <span className="plugin-setting-label">Color:</span>
+                  <TileIndicatorColorInput
+                    color={targetTrueTile.color}
+                    onCommit={(color) => onTargetTrueTileChange({ ...targetTrueTile, color: color.toLowerCase() })}
+                    onMouseDown={blockNonLeftClick}
+                  />
+                </div>
+              </SettingRow>
+              <SettingRow
+                isModified={
+                  Math.abs(targetTrueTile.fillOpacity - DEFAULT_TARGET_TRUE_TILE_OPTIONS.fillOpacity) > 0.005
+                }
+                onReset={() =>
+                  onTargetTrueTileChange({
+                    ...targetTrueTile,
+                    fillOpacity: DEFAULT_TARGET_TRUE_TILE_OPTIONS.fillOpacity,
+                  })
+                }
+                searchId={pluginSearchId('targetTrueTile', 'Fill opacity')}
+              >
+                <div className="plugin-setting-row">
+                  <span className="plugin-setting-label">
+                    Fill opacity ({Math.round(targetTrueTile.fillOpacity * 100)}%):
+                  </span>
+                  <OsrsNumberInput
+                    min={0}
+                    max={Math.round(TARGET_TRUE_TILE_FILL_MAX * 100)}
+                    step={5}
+                    value={Math.round(targetTrueTile.fillOpacity * 100)}
+                    onMouseDown={blockNonLeftClick}
+                    onChange={(e) => {
+                      const pct = parseFloat(e.target.value);
+                      if (Number.isFinite(pct) && pct >= 0 && pct <= TARGET_TRUE_TILE_FILL_MAX * 100) {
+                        onTargetTrueTileChange({ ...targetTrueTile, fillOpacity: pct / 100 });
+                      }
+                    }}
+                  />
+                </div>
+              </SettingRow>
+              <SettingRow
+                isModified={targetTrueTile.outlineWidth !== DEFAULT_TARGET_TRUE_TILE_OPTIONS.outlineWidth}
+                onReset={() =>
+                  onTargetTrueTileChange({
+                    ...targetTrueTile,
+                    outlineWidth: DEFAULT_TARGET_TRUE_TILE_OPTIONS.outlineWidth,
+                  })
+                }
+                searchId={pluginSearchId('targetTrueTile', 'Outline width')}
+              >
+                <div className="plugin-setting-row">
+                  <span className="plugin-setting-label">Outline width:</span>
+                  <OsrsNumberInput
+                    min={TARGET_TRUE_TILE_WIDTH_MIN}
+                    max={TARGET_TRUE_TILE_WIDTH_MAX}
+                    step={TARGET_TRUE_TILE_WIDTH_STEP}
+                    value={targetTrueTile.outlineWidth}
+                    onMouseDown={blockNonLeftClick}
+                    onChange={(e) => {
+                      const val = parseFloat(e.target.value);
+                      if (Number.isFinite(val) && val >= TARGET_TRUE_TILE_WIDTH_MIN && val <= TARGET_TRUE_TILE_WIDTH_MAX) {
+                        onTargetTrueTileChange({ ...targetTrueTile, outlineWidth: val });
+                      }
+                    }}
+                  />
+                </div>
+              </SettingRow>
+              <SettingRow
+                isModified={targetTrueTile.keepLastTarget !== DEFAULT_TARGET_TRUE_TILE_OPTIONS.keepLastTarget}
+                onReset={() =>
+                  onTargetTrueTileChange({
+                    ...targetTrueTile,
+                    keepLastTarget: DEFAULT_TARGET_TRUE_TILE_OPTIONS.keepLastTarget,
+                  })
+                }
+                searchId={pluginSearchId('targetTrueTile', 'Keep last target')}
+              >
+                <OsrsCheckbox
+                  label="Keep last target"
+                  checked={targetTrueTile.keepLastTarget}
+                  onChange={() =>
+                    onTargetTrueTileChange({
+                      ...targetTrueTile,
+                      keepLastTarget: !targetTrueTile.keepLastTarget,
+                    })
+                  }
+                />
+              </SettingRow>
+              <SettingRow
+                isModified={targetTrueTile.cornersOnly !== DEFAULT_TARGET_TRUE_TILE_OPTIONS.cornersOnly}
+                onReset={() =>
+                  onTargetTrueTileChange({
+                    ...targetTrueTile,
+                    cornersOnly: DEFAULT_TARGET_TRUE_TILE_OPTIONS.cornersOnly,
+                  })
+                }
+                searchId={pluginSearchId('targetTrueTile', 'Corners only')}
+              >
+                <OsrsCheckbox
+                  label="Corners only"
+                  checked={targetTrueTile.cornersOnly}
+                  onChange={() =>
+                    onTargetTrueTileChange({
+                      ...targetTrueTile,
+                      cornersOnly: !targetTrueTile.cornersOnly,
+                    })
+                  }
+                />
+              </SettingRow>
             </PluginRow>
 
             <PluginRow

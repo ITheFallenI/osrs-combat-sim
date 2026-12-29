@@ -34,10 +34,55 @@ import {
 } from '../types/compactOrbs';
 import { migrateDukeMechanics } from '../types/duke';
 import {
+  type BossHealthIndicatorsOptions,
+  DEFAULT_BOSS_HEALTH_INDICATORS_OPTIONS,
+  parseBossHealthIndicatorsOptions,
+} from '../types/bossHealthIndicators';
+import {
+  type ColosseumHelperOptions,
+  DEFAULT_COLOSSEUM_HELPER_OPTIONS,
+  parseColosseumHelperOptions,
+} from '../types/colosseumHelper';
+import {
+  type ConsumableCooldownsOptions,
+  DEFAULT_CONSUMABLE_COOLDOWNS_OPTIONS,
+  parseConsumableCooldownsOptions,
+} from '../types/consumableCooldowns';
+import {
   DEFAULT_DYNAMIC_LOS_OPTIONS,
   type DynamicLineOfSightOptions,
   parseDynamicLineOfSightOptions,
 } from '../types/dynamicLineOfSight';
+import {
+  DEFAULT_MONSTER_HP_PERCENTAGE_OPTIONS,
+  type MonsterHpPercentageOptions,
+  parseMonsterHpPercentageOptions,
+} from '../types/monsterHpPercentage';
+import {
+  DEFAULT_PATH_MARKER_OPTIONS,
+  parsePathMarkerOptions,
+  type PathMarkerOptions,
+} from '../types/pathMarker';
+import {
+  DEFAULT_RADIUS_MARKERS_OPTIONS,
+  parseRadiusMarkersOptions,
+  type RadiusMarkersOptions,
+} from '../types/radiusMarkers';
+import {
+  DEFAULT_SPEC_REGEN_TIMER_OPTIONS,
+  parseSpecRegenTimerOptions,
+  type SpecRegenTimerOptions,
+} from '../types/specRegenTimer';
+import {
+  DEFAULT_SPELL_REMINDER_OPTIONS,
+  parseSpellReminderOptions,
+  type SpellReminderOptions,
+} from '../types/spellReminder';
+import {
+  DEFAULT_TARGET_TRUE_TILE_OPTIONS,
+  parseTargetTrueTileOptions,
+  type TargetTrueTileOptions,
+} from '../types/targetTrueTile';
 import { DEFAULT_ENTITY_HIDER_OPTIONS, type EntityHiderOptions, parseEntityHiderOptions } from '../types/entityHider';
 import {
   DEFAULT_LEVIATHAN_ADDITIONS_OPTIONS,
@@ -537,6 +582,25 @@ export interface PersistedSettings {
   /** Dynamic Line of Sight plugin: weapon- and Myopia-aware player and NPC LoS overlay. */
   dynamicLineOfSightEnabled: boolean;
   dynamicLineOfSight: DynamicLineOfSightOptions;
+  bossHealthIndicatorsEnabled: boolean;
+  bossHealthIndicators: BossHealthIndicatorsOptions;
+  colosseumHelperEnabled: boolean;
+  colosseumHelper: ColosseumHelperOptions;
+  consumableCooldownsEnabled: boolean;
+  consumableCooldowns: ConsumableCooldownsOptions;
+  monsterHpPercentageEnabled: boolean;
+  monsterHpPercentage: MonsterHpPercentageOptions;
+  pathMarkerEnabled: boolean;
+  pathMarker: PathMarkerOptions;
+  quickPrayerPreviewEnabled: boolean;
+  radiusMarkersEnabled: boolean;
+  radiusMarkers: RadiusMarkersOptions;
+  specRegenTimerEnabled: boolean;
+  specRegenTimer: SpecRegenTimerOptions;
+  spellReminderEnabled: boolean;
+  spellReminder: SpellReminderOptions;
+  targetTrueTileEnabled: boolean;
+  targetTrueTile: TargetTrueTileOptions;
   /** Prayer Flick Helper overlay position. `null` = its default slot. */
   prayerFlickPosition: UIPosition | null;
   /** Visual Ticks plugin (the plugin-hub one): a shape per tick of a cycle, the current one lit. */
@@ -873,6 +937,25 @@ export const PERSISTED_SETTINGS_DEFAULTS: PersistedSettings = {
   tileGridWidth: DEFAULT_TILE_GRID_WIDTH,
   dynamicLineOfSightEnabled: false,
   dynamicLineOfSight: DEFAULT_DYNAMIC_LOS_OPTIONS,
+  bossHealthIndicatorsEnabled: false,
+  bossHealthIndicators: DEFAULT_BOSS_HEALTH_INDICATORS_OPTIONS,
+  colosseumHelperEnabled: false,
+  colosseumHelper: DEFAULT_COLOSSEUM_HELPER_OPTIONS,
+  consumableCooldownsEnabled: false,
+  consumableCooldowns: DEFAULT_CONSUMABLE_COOLDOWNS_OPTIONS,
+  monsterHpPercentageEnabled: false,
+  monsterHpPercentage: DEFAULT_MONSTER_HP_PERCENTAGE_OPTIONS,
+  pathMarkerEnabled: false,
+  pathMarker: DEFAULT_PATH_MARKER_OPTIONS,
+  quickPrayerPreviewEnabled: false,
+  radiusMarkersEnabled: false,
+  radiusMarkers: DEFAULT_RADIUS_MARKERS_OPTIONS,
+  specRegenTimerEnabled: false,
+  specRegenTimer: DEFAULT_SPEC_REGEN_TIMER_OPTIONS,
+  spellReminderEnabled: false,
+  spellReminder: DEFAULT_SPELL_REMINDER_OPTIONS,
+  targetTrueTileEnabled: false,
+  targetTrueTile: DEFAULT_TARGET_TRUE_TILE_OPTIONS,
   prayerFlickPosition: DEFAULT_PRAYER_FLICK_POSITION,
   visualTicksEnabled: false,
   visualTicks: DEFAULT_VISUAL_TICKS_OPTIONS,
@@ -1412,6 +1495,25 @@ const PersistedSettingsShape = {
   tileGridWidth: z.number().finite().transform(clampTileGridWidth).catch(PERSISTED_SETTINGS_DEFAULTS.tileGridWidth),
   dynamicLineOfSightEnabled: z.boolean().catch(PERSISTED_SETTINGS_DEFAULTS.dynamicLineOfSightEnabled),
   dynamicLineOfSight: z.unknown().transform(parseDynamicLineOfSightOptions),
+  bossHealthIndicatorsEnabled: z.boolean().catch(PERSISTED_SETTINGS_DEFAULTS.bossHealthIndicatorsEnabled),
+  bossHealthIndicators: z.unknown().transform(parseBossHealthIndicatorsOptions),
+  colosseumHelperEnabled: z.boolean().catch(PERSISTED_SETTINGS_DEFAULTS.colosseumHelperEnabled),
+  colosseumHelper: z.unknown().transform(parseColosseumHelperOptions),
+  consumableCooldownsEnabled: z.boolean().catch(PERSISTED_SETTINGS_DEFAULTS.consumableCooldownsEnabled),
+  consumableCooldowns: z.unknown().transform(parseConsumableCooldownsOptions),
+  monsterHpPercentageEnabled: z.boolean().catch(PERSISTED_SETTINGS_DEFAULTS.monsterHpPercentageEnabled),
+  monsterHpPercentage: z.unknown().transform(parseMonsterHpPercentageOptions),
+  pathMarkerEnabled: z.boolean().catch(PERSISTED_SETTINGS_DEFAULTS.pathMarkerEnabled),
+  pathMarker: z.unknown().transform(parsePathMarkerOptions),
+  quickPrayerPreviewEnabled: z.boolean().catch(PERSISTED_SETTINGS_DEFAULTS.quickPrayerPreviewEnabled),
+  radiusMarkersEnabled: z.boolean().catch(PERSISTED_SETTINGS_DEFAULTS.radiusMarkersEnabled),
+  radiusMarkers: z.unknown().transform(parseRadiusMarkersOptions),
+  specRegenTimerEnabled: z.boolean().catch(PERSISTED_SETTINGS_DEFAULTS.specRegenTimerEnabled),
+  specRegenTimer: z.unknown().transform(parseSpecRegenTimerOptions),
+  spellReminderEnabled: z.boolean().catch(PERSISTED_SETTINGS_DEFAULTS.spellReminderEnabled),
+  spellReminder: z.unknown().transform(parseSpellReminderOptions),
+  targetTrueTileEnabled: z.boolean().catch(PERSISTED_SETTINGS_DEFAULTS.targetTrueTileEnabled),
+  targetTrueTile: z.unknown().transform(parseTargetTrueTileOptions),
   prayerFlickPosition: z.unknown().transform(parseStoredPosition),
   visualTicksEnabled: z.boolean().catch(PERSISTED_SETTINGS_DEFAULTS.visualTicksEnabled),
   visualTicks: z.unknown().transform(parseVisualTicksOptions),

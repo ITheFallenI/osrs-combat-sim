@@ -11,6 +11,11 @@ import { PLAYER_ACTOR_ID } from '../../core/players/playerIds';
 import type { EncounterPluginKey } from '../../data/encounterPlugins';
 import type { NpcSnapshot, PartnerState, SimulationState } from '../../types/simulation';
 import { PrayerType } from '../../types/simulation';
+import {
+  formatMonsterHpLabel,
+  type MonsterHpPercentageOptions,
+  monsterHpTextColor,
+} from '../../types/monsterHpPercentage';
 import { type TzhaarHpTrackerOptions, tzhaarHpLocationFor, tzhaarHpTextColor } from '../../types/tzhaarHpTracker';
 import { resolveTickColor, type TickColorOverrides, tickCycleValue } from '../../util/tickColor';
 import { CLIENT_CYCLES_PER_TICK } from '../core/animation';
@@ -1266,6 +1271,58 @@ export class UIOverlayRenderer {
         textColor: tzhaarHpTextColor(npc, options),
         fontSize: UIOverlayRenderer.OSRS_OVERHEAD_TEXT_FONT_SIZE,
         key: `npc-hp-${npc.id}`,
+      });
+    }
+  }
+
+  /**
+   * Monster HP Percentage overlay over every non-skipped living NPC (skipping NPCs already labeled
+   * by TzHaar HP Tracker so the two plugins never paint on top of each other).
+   */
+  buildMonsterHpPercentageTexts(
+    queue: RenderQueue,
+    projection: Projection2D,
+    npcs: readonly NpcSnapshot[],
+    options: MonsterHpPercentageOptions,
+    interpFraction = 0,
+    currentTick = 0,
+  ): void {
+    const stacks = new Map<string, { x: number; y: number; count: number }>();
+    for (const npc of npcs) {
+      if (!npc.alive || npc.hidden || npc.untargetable) continue;
+      const vitals = npc.healthBarVitals ?? npc;
+      const text = formatMonsterHpLabel(vitals.hp, vitals.maxHp, options);
+      if (!text) continue;
+      const stackKey = `${npc.position[0]},${npc.position[1]}`;
+      let stack = stacks.get(stackKey);
+      let lift = 0;
+      if (stack) {
+        lift = stack.count * HP_TEXT_STACK_LINE_HEIGHT;
+        stack.count += 1;
+      } else {
+        const { cx, cy } = this.interpolatedNpcCenter(npc, interpFraction, currentTick);
+        const terrainHeight = -getTerrainHeightInterpolated(this.terrainHeights, cx, cy) / 128;
+        const heights = this.npcOverlayHeights.get(npc.id);
+        const base = heights?.baseHeight ?? terrainHeight;
+        const level =
+          options.placement === 'bottom'
+            ? base
+            : options.placement === 'center'
+              ? base + (heights?.hitsplatHeight ?? 1.0)
+              : base + (heights?.healthBarHeight ?? 1.5) + UIOverlayRenderer.HP_TEXT_ABOVE_BAR_HEIGHT;
+        const screenPos = projection.tileToScreen({ x: cx, y: cy, level });
+        if (!screenPos) continue;
+        stack = { x: screenPos.x, y: screenPos.y, count: 1 };
+        stacks.set(stackKey, stack);
+      }
+      if (!queue.overheadTexts) queue.overheadTexts = [];
+      queue.overheadTexts.push({
+        screenX: stack.x,
+        screenY: stack.y - lift + OVERHEAD_TEXT_DESCENT,
+        text,
+        textColor: monsterHpTextColor(vitals.hp, vitals.maxHp, options.colorByHp),
+        fontSize: UIOverlayRenderer.OSRS_OVERHEAD_TEXT_FONT_SIZE,
+        key: `monster-hp-pct-${npc.id}`,
       });
     }
   }

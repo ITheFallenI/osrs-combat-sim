@@ -154,17 +154,18 @@ export function buildSpecialAttackTooltip(): TooltipContent {
  * @param targetColor NPC Highlights paints the hover text in the NPC's highlight
  * color, so the left-click target reads as tagged before the menu is ever opened.
  */
-export function buildNpcTooltip(npcType: NpcType, targetColor?: string): TooltipContent | null {
+export function buildNpcTooltip(npcType: NpcType, targetColor?: string, hpSuffix?: string): TooltipContent | null {
   const { name, color } = npcNameAndColor(npcType.name || 'NPC', targetColor ?? TOOLTIP_COLORS.npc);
   const action = npcType.actions.find((a): a is string => a !== undefined && a !== null);
   if (!action) return null;
   const levelSuffix = npcType.combatLevel > 0 ? `  (level-${npcType.combatLevel})` : '';
+  const suffix = hpSuffix ? ` [${hpSuffix}]` : '';
   return {
     lines: [
       {
         spans: [
           { text: `${action} `, color: TOOLTIP_COLORS.action },
-          { text: name + levelSuffix, color },
+          { text: name + levelSuffix + suffix, color },
         ],
       },
     ],

@@ -43,6 +43,7 @@ import type { NpcTypeLoader } from '../rs/config/npctype/NpcTypeLoader';
 import { MAP_SQUARE_SIZE, type MapLoader, type MapSquareData } from '../rs/map/MapLoader';
 import { getMapSquareBlock, type MapSquareBlockEntry } from '../rs/map/mapSquareBlock';
 import type { TextureLoader } from '../rs/texture/TextureLoader';
+import type { SpecRegenTimerOptions } from '../types/specRegenTimer';
 import {
   type CompactOrbId,
   type CompactOrbsLayout,
@@ -99,6 +100,9 @@ interface MinimapProps {
   prayerEnabled?: boolean;
   prayerFlickOrbEnabled?: boolean;
   prayerFlickAlwaysOn?: boolean;
+  quickPrayerPreviewEnabled?: boolean;
+  quickPrayerSelections?: readonly string[];
+  specRegenTimer?: SpecRegenTimerOptions | null;
   onQuickPrayerToggle?: () => void;
   onQuickPrayerSetup?: () => void;
   onRunToggle: () => void;
@@ -509,6 +513,9 @@ export const Minimap = forwardRef<MinimapHandle, MinimapProps>(function Minimap(
     prayerEnabled = false,
     prayerFlickOrbEnabled = false,
     prayerFlickAlwaysOn = false,
+    quickPrayerPreviewEnabled = false,
+    quickPrayerSelections,
+    specRegenTimer = null,
   },
   ref,
 ) {
@@ -937,6 +944,10 @@ export const Minimap = forwardRef<MinimapHandle, MinimapProps>(function Minimap(
       prayerEnabled={prayerEnabled}
       prayerFlickOrbEnabled={prayerFlickOrbEnabled}
       prayerFlickAlwaysOn={prayerFlickAlwaysOn}
+      quickPrayerPreviewEnabled={quickPrayerPreviewEnabled}
+      quickPrayerSelections={quickPrayerSelections}
+      specRegenTimer={specRegenTimer}
+      specialAttackState={simulationState.specialAttack}
       runEnergy={Math.floor(simulationState.runEnergy.energy / 100)}
       specialAttack={simulationState.specialAttack.energy}
       soulreaperStacks={soulreaperStacks}

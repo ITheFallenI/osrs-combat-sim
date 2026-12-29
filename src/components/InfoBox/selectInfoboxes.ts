@@ -1,6 +1,7 @@
 import { VENOM_IMMUNITY_CUTOFF } from '../../core/poison';
 import { INFOBOX_ITEM_IDS } from '../../data/infoboxItemIds';
 import { encounterInfobox } from '../../encounters/practiceChrome';
+import { type ColosseumHelperOptions, selectColosseumHelperInfoboxes } from '../../types/colosseumHelper';
 import {
   type CombatTimers,
   POISON_TICK_INTERVAL,
@@ -8,6 +9,8 @@ import {
   type RaidSupplyEffectType,
 } from '../../types/playerState';
 import type { SimulationState } from '../../types/simulation';
+import { type SpecRegenTimerOptions, selectSpecRegenInfobox } from '../../types/specRegenTimer';
+import { type SpellReminderOptions, selectSpellReminderInfoboxes } from '../../types/spellReminder';
 import { resolveTickColor, type TickColorOverrides, tickCycleValue } from '../../util/tickColor';
 import type { InfoBoxData } from './infoboxTypes';
 import { formatTicksToClock } from './timerFormat';
@@ -22,6 +25,12 @@ export interface InfoBoxSettings {
   infoboxTextOutlineEnabled?: boolean;
   /** Visual: outline color applied to ALL infobox text (not selection). */
   infoboxTextOutlineColor?: string;
+  /** Fortis Colosseum Helper plugin options (active only in Colosseum). */
+  colosseumHelper?: ColosseumHelperOptions | null;
+  /** Spec Regen Timer plugin options. */
+  specRegenTimer?: SpecRegenTimerOptions | null;
+  /** Spell Reminder plugin options (active thrall timer + Arceuus recast reminders). */
+  spellReminder?: SpellReminderOptions | null;
 }
 
 const STAT_CONFIG: Record<string, { id: string; name: string; spriteUrl: string }> = {
@@ -276,6 +285,19 @@ export function selectInfoboxes(state: SimulationState, settings?: InfoBoxSettin
         tooltipDetail: `${config.name}: ${stat.current}/${stat.max} (${sign}${diff})`,
       });
     }
+  }
+
+  if (settings?.colosseumHelper) {
+    infoboxes.push(...selectColosseumHelperInfoboxes(state, settings.colosseumHelper));
+  }
+
+  if (settings?.spellReminder) {
+    infoboxes.push(...selectSpellReminderInfoboxes(state, settings.spellReminder));
+  }
+
+  if (settings?.specRegenTimer) {
+    const specBox = selectSpecRegenInfobox(state.specialAttack, state.currentTick, settings.specRegenTimer);
+    if (specBox) infoboxes.push(specBox);
   }
 
   return infoboxes;

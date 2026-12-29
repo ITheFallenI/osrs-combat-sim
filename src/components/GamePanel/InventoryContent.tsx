@@ -11,6 +11,11 @@ import type { ObjTypeLoader } from '../../rs/config/objtype/ObjTypeLoader';
 import { getItemSpriteUrl } from '../../services/ItemSpriteService';
 import type { Inventory, InventoryItem } from '../../types/inventory';
 import { INVENTORY_SIZE, isStackableItem } from '../../types/inventory';
+import {
+  type ConsumableCooldownsOptions,
+  resolveInventoryItemCooldown,
+} from '../../types/consumableCooldowns';
+import type { CombatTimers, CooldownTrackState } from '../../types/playerState';
 import { unstretchedClientPoint } from '../../util/viewportBounds';
 import { buildInventoryContextMenu, useContextMenu } from '../ContextMenu';
 import type { InventoryTagMenuContext } from '../ContextMenu/contextMenuBuilders';
@@ -32,6 +37,10 @@ interface InventoryContentProps {
   objTypeLoader?: ObjTypeLoader;
   inventoryTags?: Record<string, string>;
   showInventoryTags?: boolean;
+  /** Consumable Cooldowns plugin options; null/undefined when off. */
+  consumableCooldowns?: ConsumableCooldownsOptions | null;
+  cooldownTracks?: CooldownTrackState;
+  combatTimers?: CombatTimers;
   antiDragEnabled?: boolean;
   dragOnShiftOnly?: boolean;
   antiDragDelay?: number;
@@ -119,6 +128,9 @@ export const InventoryContent: React.FC<InventoryContentProps> = ({
   objTypeLoader,
   inventoryTags,
   showInventoryTags,
+  consumableCooldowns = null,
+  cooldownTracks,
+  combatTimers,
   antiDragEnabled,
   dragOnShiftOnly,
   antiDragDelay,
@@ -575,7 +587,36 @@ export const InventoryContent: React.FC<InventoryContentProps> = ({
             {slot &&
               (() => {
                 const tagColor = showInventoryTags ? inventoryTags?.[slot.id.toString()] : undefined;
-                return tagColor ? renderItemContent(slot, tagColor) : renderStackMark(slot);
+                const cooldown = consumableCooldowns
+                  ? resolveInventoryItemCooldown(slot.id, cooldownTracks, combatTimers, consumableCooldowns)
+                  : null;
+                return (
+                  <>
+                    {tagColor ? renderItemContent(slot, tagColor) : renderStackMark(slot)}
+                    {cooldown && (
+                      <span
+                        data-consumable-cooldown={cooldown.ticks}
+                        style={{
+                          position: 'absolute',
+                          inset: 0,
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          background: `rgba(0, 0, 0, ${(0.25 + cooldown.ratio * 0.35).toFixed(2)})`,
+                          color: consumableCooldowns?.textColor ?? '#ffca28',
+                          fontFamily: '"RuneScape Bold 12", sans-serif',
+                          fontSize: '16px',
+                          lineHeight: '14px',
+                          textShadow: '1px 1px 0 #000',
+                          pointerEvents: 'none',
+                          borderRadius: 2,
+                        }}
+                      >
+                        {cooldown.label}
+                      </span>
+                    )}
+                  </>
+                );
               })()}
           </button>
         );

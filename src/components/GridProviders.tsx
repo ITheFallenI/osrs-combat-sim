@@ -25,7 +25,16 @@ import { type SceneNpcHighlight, sceneNpcHighlights } from '../types/npcHighligh
 import type { PlayerConfig } from '../types/player';
 import type { SetupContextControls } from '../types/setupContext';
 import type { MechanicsConfig, PrayerType, SimulationState } from '../types/simulation';
+import type { BossHealthIndicatorsOptions } from '../types/bossHealthIndicators';
+import type { ColosseumHelperOptions } from '../types/colosseumHelper';
+import type { ConsumableCooldownsOptions } from '../types/consumableCooldowns';
 import type { DynamicLineOfSightOptions } from '../types/dynamicLineOfSight';
+import type { MonsterHpPercentageOptions } from '../types/monsterHpPercentage';
+import type { PathMarkerOptions } from '../types/pathMarker';
+import type { RadiusMarkersOptions } from '../types/radiusMarkers';
+import type { SpecRegenTimerOptions } from '../types/specRegenTimer';
+import type { SpellReminderOptions } from '../types/spellReminder';
+import type { TargetTrueTileOptions } from '../types/targetTrueTile';
 import type { TileGridStyle } from '../types/tileGrid';
 import type { TileMarker } from '../types/tileMarkers';
 import type { TickColorOverrides } from '../util/tickColor';
@@ -177,6 +186,16 @@ interface GridProvidersSettingsProps {
   showCoordinates: boolean;
   tileGrid: TileGridStyle | null;
   dynamicLineOfSight?: DynamicLineOfSightOptions | null;
+  bossHealthIndicators?: BossHealthIndicatorsOptions | null;
+  colosseumHelper?: ColosseumHelperOptions | null;
+  consumableCooldowns?: ConsumableCooldownsOptions | null;
+  monsterHpPercentage?: MonsterHpPercentageOptions | null;
+  pathMarker?: PathMarkerOptions | null;
+  quickPrayerPreviewEnabled?: boolean;
+  radiusMarkers?: RadiusMarkersOptions | null;
+  specRegenTimer?: SpecRegenTimerOptions | null;
+  spellReminder?: SpellReminderOptions | null;
+  targetTrueTile?: TargetTrueTileOptions | null;
   showTickCounter: boolean;
   showTickCounterInfobox: boolean;
   showTickCounterOverhead: boolean;
@@ -415,6 +434,16 @@ export function GridProviders({
     showCoordinates,
     tileGrid,
     dynamicLineOfSight,
+    bossHealthIndicators,
+    colosseumHelper,
+    consumableCooldowns,
+    monsterHpPercentage,
+    pathMarker,
+    quickPrayerPreviewEnabled,
+    radiusMarkers,
+    specRegenTimer,
+    spellReminder,
+    targetTrueTile,
     showTickCounter,
     showTickCounterInfobox,
     showTickCounterOverhead,
@@ -857,6 +886,16 @@ export function GridProviders({
       showCoordinates,
       tileGrid,
       dynamicLineOfSight,
+      bossHealthIndicators,
+      colosseumHelper,
+      consumableCooldowns,
+      monsterHpPercentage,
+      pathMarker,
+      quickPrayerPreviewEnabled,
+      radiusMarkers,
+      specRegenTimer,
+      spellReminder,
+      targetTrueTile,
       showTickCounter,
       showTickCounterInfobox,
       showTickCounterOverhead,
@@ -900,6 +939,16 @@ export function GridProviders({
       showCoordinates,
       tileGrid,
       dynamicLineOfSight,
+      bossHealthIndicators,
+      colosseumHelper,
+      consumableCooldowns,
+      monsterHpPercentage,
+      pathMarker,
+      quickPrayerPreviewEnabled,
+      radiusMarkers,
+      specRegenTimer,
+      spellReminder,
+      targetTrueTile,
       showTickCounter,
       showTickCounterInfobox,
       showTickCounterOverhead,

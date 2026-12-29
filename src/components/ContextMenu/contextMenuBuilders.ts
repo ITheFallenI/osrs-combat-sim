@@ -225,6 +225,8 @@ export interface ViewportEntityContext {
    * HP Tracker by the actor's alive or dead state. `actorId` is the simulation id.
    */
   npcMenuColor?: (npcTypeId: number, actorId?: string) => string | undefined;
+  /** Optional HP / percentage suffix appended to an NPC's hover text and menu entries (Monster Menu HP). */
+  npcMenuSuffix?: (actorId?: string) => string | undefined;
   /** The option an NPC offers in place of its cache type's options, level and tags; most have none. */
   npcOwnOption?: (actorId: string) => NpcOwnOption | undefined;
   /** Takes that option, as a left click on the NPC does. */
@@ -685,8 +687,17 @@ function buildNpcEntriesForRay(
         : onNpcAction;
       const isAttackTarget = ctx.attackTargetActorId === picked.actorId;
       const targetColor = ctx.npcMenuColor?.(picked.npcTypeId, picked.actorId) ?? TARGET_COLORS.npc;
+      const hpSuffix = ctx.npcMenuSuffix?.(picked.actorId);
       entries.push(
-        ...buildNpcContextEntries(npcType, targetColor, picked.position, onTileClick, clickHandler, isAttackTarget),
+        ...buildNpcContextEntries(
+          npcType,
+          targetColor,
+          picked.position,
+          onTileClick,
+          clickHandler,
+          isAttackTarget,
+          hpSuffix,
+        ),
       );
       const highlightEntry = buildNpcHighlightEntry(npcType, picked.npcTypeId, targetColor, npcHighlightContext);
       if (highlightEntry) entries.push(highlightEntry);
@@ -704,6 +715,7 @@ function buildNpcEntriesForRay(
         const npcType = ctx.npcTypeLoader.load(ctx.npcId);
         const isAttackTarget = ctx.npcActorId !== undefined && ctx.attackTargetActorId === ctx.npcActorId;
         const targetColor = ctx.npcMenuColor?.(ctx.npcId, ctx.npcActorId) ?? TARGET_COLORS.npc;
+        const hpSuffix = ctx.npcMenuSuffix?.(ctx.npcActorId);
         const entries = buildNpcContextEntries(
           npcType,
           targetColor,
@@ -711,6 +723,7 @@ function buildNpcEntriesForRay(
           onTileClick,
           onNpcAction,
           isAttackTarget,
+          hpSuffix,
         );
         const highlightEntry = buildNpcHighlightEntry(npcType, ctx.npcId, targetColor, npcHighlightContext);
         if (highlightEntry) entries.push(highlightEntry);
@@ -735,11 +748,13 @@ function buildNpcContextEntries(
   onNpcAction?: (coord: Coordinate, action: NpcClickAction) => void,
   /** Marks the NPC the player is already attacking, so stacked NPCs stay distinguishable. */
   isAttackTarget = false,
+  hpSuffix?: string,
 ): ContextMenuEntry[] {
   const entries: ContextMenuEntry[] = [];
   const { name, color } = npcNameAndColor(npcType.name || 'NPC', targetColor);
   const levelSuffix = npcType.combatLevel > 0 ? `  (level-${npcType.combatLevel})` : '';
-  const target = `${isAttackTarget ? '*' : ''}${name}${levelSuffix}`;
+  const suffix = hpSuffix ? ` [${hpSuffix}]` : '';
+  const target = `${isAttackTarget ? '*' : ''}${name}${levelSuffix}${suffix}`;
 
   for (const action of npcType.actions) {
     if (action === undefined || action === null) continue;

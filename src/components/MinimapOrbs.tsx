@@ -11,6 +11,13 @@ import {
   DEFAULT_COMPACT_ORBS_ORDER,
   isCompactOrbsOrder,
 } from '../types/compactOrbs';
+import type { SpecialAttackState } from '../types/playerState';
+import {
+  computeSpecRegenTiming,
+  formatSpecRegenTime,
+  type SpecRegenTimerOptions,
+} from '../types/specRegenTimer';
+import { PRAYER_GRID } from './GamePanel/prayerFilterUtils';
 import type { ContextMenuContextType } from './ContextMenu';
 import {
   buildPrayerOrbContextMenu,
@@ -76,6 +83,12 @@ export interface MinimapOrbsProps {
   prayerEnabled?: boolean;
   prayerFlickOrbEnabled?: boolean;
   prayerFlickAlwaysOn?: boolean;
+  /** Quick Prayer Preview plugin: list configured quick prayers on prayer orb hover. */
+  quickPrayerPreviewEnabled?: boolean;
+  quickPrayerSelections?: readonly string[];
+  /** Spec Regen Timer plugin: show +10% and 100% regen countdowns on special orb hover. */
+  specRegenTimer?: SpecRegenTimerOptions | null;
+  specialAttackState?: SpecialAttackState;
   runEnergy: number;
   specialAttack: number;
   /**
@@ -425,6 +438,77 @@ function buildQuickPrayerTooltip(active: boolean): TooltipContent {
   };
 }
 
+const PRAYER_LABEL_BY_KEY: ReadonlyMap<string, string> = new Map(
+  PRAYER_GRID.flatMap((slot) => {
+    const entries: Array<[string, string]> = [[slot.icon, slot.label]];
+    if (slot.prayer) entries.push([slot.prayer, slot.label]);
+    if (slot.upgrade) entries.push([slot.upgrade.prayer, slot.upgrade.label]);
+    return entries;
+  }),
+);
+
+function buildQuickPrayerTooltipWithPreview(
+  active: boolean,
+  previewEnabled: boolean,
+  selections?: readonly string[],
+): TooltipContent {
+  const base = buildQuickPrayerTooltip(active);
+  if (!previewEnabled) return base;
+  const labels = (selections ?? []).map((key) => PRAYER_LABEL_BY_KEY.get(key) ?? key);
+  if (labels.length === 0) {
+    return {
+      lines: [
+        ...base.lines,
+        { spans: [{ text: 'Quick-prayers: None selected', color: '#aaaaaa' }] },
+      ],
+    };
+  }
+  return {
+    lines: [
+      ...base.lines,
+      ...labels.map((label) => ({
+        spans: [{ text: `• ${label}`, color: '#00ffff' }],
+      })),
+    ],
+  };
+}
+
+function buildSpecialAttackTooltipWithRegen(
+  specialAttackState: SpecialAttackState | undefined,
+  options: SpecRegenTimerOptions | null | undefined,
+): TooltipContent {
+  const base = buildSpecialAttackTooltip();
+  if (!options || !specialAttackState) return base;
+  const timing = computeSpecRegenTiming(specialAttackState);
+  if (timing.ticksToNext <= 0) {
+    return {
+      lines: [
+        ...base.lines,
+        { spans: [{ text: 'Special attack full (100%)', color: '#00ff00' }] },
+      ],
+    };
+  }
+  const extraLines: TooltipContent['lines'][number][] = [];
+  if (options.showNextRegen) {
+    extraLines.push({
+      spans: [
+        { text: 'Next +10%: ', color: '#ffffff' },
+        { text: formatSpecRegenTime(timing.ticksToNext), color: '#ffff00' },
+        ...(specialAttackState.lightbearerEquipped ? [{ text: ' (Lightbearer)', color: '#00ffff' }] : []),
+      ],
+    });
+  }
+  if (options.showFullRegen) {
+    extraLines.push({
+      spans: [
+        { text: 'Full 100%: ', color: '#ffffff' },
+        { text: formatSpecRegenTime(timing.ticksToFull), color: '#00ff00' },
+      ],
+    });
+  }
+  return { lines: [...base.lines, ...extraLines] };
+}
+
 export const MinimapOrbs: React.FC<MinimapOrbsProps> = ({
   centerX,
   centerY,
@@ -441,6 +525,10 @@ export const MinimapOrbs: React.FC<MinimapOrbsProps> = ({
   prayerEnabled = false,
   prayerFlickOrbEnabled = false,
   prayerFlickAlwaysOn = false,
+  quickPrayerPreviewEnabled = false,
+  quickPrayerSelections,
+  specRegenTimer = null,
+  specialAttackState,
   runEnergy,
   specialAttack,
   soulreaperStacks,
@@ -500,12 +588,24 @@ export const MinimapOrbs: React.FC<MinimapOrbsProps> = ({
     }),
   );
 
-  const prayerTooltip = bindTooltip(() => buildQuickPrayerTooltip(!!isQuickPrayerActive));
+  const prayerTooltip = bindTooltip(() =>
+    buildQuickPrayerTooltipWithPreview(!!isQuickPrayerActive, quickPrayerPreviewEnabled, quickPrayerSelections),
+  );
   const prayerOrbRef = useRef<HTMLElement | null>(null);
   // The orb is clicked under a still cursor, and a bound tooltip is read only as the cursor arrives.
   useLayoutEffect(() => {
-    updateTooltip(prayerOrbRef.current, buildQuickPrayerTooltip(!!isQuickPrayerActive));
-  }, [isQuickPrayerActive, updateTooltip]);
+    updateTooltip(
+      prayerOrbRef.current,
+      buildQuickPrayerTooltipWithPreview(!!isQuickPrayerActive, quickPrayerPreviewEnabled, quickPrayerSelections),
+    );
+  }, [isQuickPrayerActive, quickPrayerPreviewEnabled, quickPrayerSelections, updateTooltip]);
+
+  const specTooltip = bindTooltip(() => buildSpecialAttackTooltipWithRegen(specialAttackState, specRegenTimer));
+  const specOrbRef = useRef<HTMLElement | null>(null);
+  useLayoutEffect(() => {
+    if (!hasSpecialAttack) return;
+    updateTooltip(specOrbRef.current, buildSpecialAttackTooltipWithRegen(specialAttackState, specRegenTimer));
+  }, [hasSpecialAttack, specialAttackState, specRegenTimer, updateTooltip]);
 
   const isPoisoned = poisonVarp !== undefined && poisonVarp > 0;
   const isVenomed = poisonVarp !== undefined && poisonVarp >= VENOM_THRESHOLD;
@@ -589,7 +689,17 @@ export const MinimapOrbs: React.FC<MinimapOrbsProps> = ({
             ? bindContextMenu(() => buildSpecialOrbContextMenu(specVisuallyActive, onSpecialAttackToggle))
             : undefined
         }
-        tooltipProps={hasSpecialAttack ? bindTooltip(buildSpecialAttackTooltip) : undefined}
+        tooltipProps={
+          hasSpecialAttack
+            ? {
+                ...specTooltip,
+                ref: (element) => {
+                  specOrbRef.current = element;
+                  specTooltip.ref?.(element);
+                },
+              }
+            : undefined
+        }
       />
     </div>
   );

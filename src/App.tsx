@@ -453,6 +453,25 @@ function AppShell({ devHarness, runeliteShell }: { devHarness?: DevHarnessBoot; 
     tickAudioMetronomeVolume,
     dynamicLineOfSightEnabled,
     dynamicLineOfSight,
+    bossHealthIndicatorsEnabled,
+    bossHealthIndicators,
+    colosseumHelperEnabled,
+    colosseumHelper,
+    consumableCooldownsEnabled,
+    consumableCooldowns,
+    monsterHpPercentageEnabled,
+    monsterHpPercentage,
+    pathMarkerEnabled,
+    pathMarker,
+    quickPrayerPreviewEnabled,
+    radiusMarkersEnabled,
+    radiusMarkers,
+    specRegenTimerEnabled,
+    specRegenTimer,
+    spellReminderEnabled,
+    spellReminder,
+    targetTrueTileEnabled,
+    targetTrueTile,
     statusBarsEnabled,
     statusBarsShowValues,
     annoyanceMuteEnabled,
@@ -1599,6 +1618,12 @@ function AppShell({ devHarness, runeliteShell }: { devHarness?: DevHarnessBoot; 
     colosseumAdditionsEnabled,
     colosseumAdditions,
   );
+  const activeColosseumHelper = encounterPluginOptions(
+    'colosseumHelper',
+    settledEncounterKind,
+    colosseumHelperEnabled,
+    colosseumHelper,
+  );
   const pillarAdditions = useMemo(
     () =>
       activeInfernoAdditions || activeColosseumAdditions
@@ -1800,6 +1825,38 @@ function AppShell({ devHarness, runeliteShell }: { devHarness?: DevHarnessBoot; 
   const activeDynamicLineOfSight = useMemo(
     () => (dynamicLineOfSightEnabled ? dynamicLineOfSight : null),
     [dynamicLineOfSightEnabled, dynamicLineOfSight],
+  );
+  const activeBossHealthIndicators = useMemo(
+    () => (bossHealthIndicatorsEnabled ? bossHealthIndicators : null),
+    [bossHealthIndicatorsEnabled, bossHealthIndicators],
+  );
+  const activeConsumableCooldowns = useMemo(
+    () => (consumableCooldownsEnabled ? consumableCooldowns : null),
+    [consumableCooldownsEnabled, consumableCooldowns],
+  );
+  const activeMonsterHpPercentage = useMemo(
+    () => (monsterHpPercentageEnabled ? monsterHpPercentage : null),
+    [monsterHpPercentageEnabled, monsterHpPercentage],
+  );
+  const activePathMarker = useMemo(
+    () => (pathMarkerEnabled ? pathMarker : null),
+    [pathMarkerEnabled, pathMarker],
+  );
+  const activeRadiusMarkers = useMemo(
+    () => (radiusMarkersEnabled ? radiusMarkers : null),
+    [radiusMarkersEnabled, radiusMarkers],
+  );
+  const activeSpecRegenTimer = useMemo(
+    () => (specRegenTimerEnabled ? specRegenTimer : null),
+    [specRegenTimerEnabled, specRegenTimer],
+  );
+  const activeSpellReminder = useMemo(
+    () => (spellReminderEnabled ? spellReminder : null),
+    [spellReminderEnabled, spellReminder],
+  );
+  const activeTargetTrueTile = useMemo(
+    () => (targetTrueTileEnabled ? targetTrueTile : null),
+    [targetTrueTileEnabled, targetTrueTile],
   );
   const effectiveMobileMinimapHidden = resolveReplayMobileMinimapHidden(replayPresentation, mobileMinimapHidden);
   const effectiveChatboxVisible = resolveReplayChatboxVisible(replayPresentation, fixedChatboxVisible);
@@ -4258,6 +4315,16 @@ function AppShell({ devHarness, runeliteShell }: { devHarness?: DevHarnessBoot; 
                             showCoordinates: effectiveShowCoordinates,
                             tileGrid,
                             dynamicLineOfSight: activeDynamicLineOfSight,
+                            bossHealthIndicators: activeBossHealthIndicators,
+                            colosseumHelper: activeColosseumHelper,
+                            consumableCooldowns: activeConsumableCooldowns,
+                            monsterHpPercentage: activeMonsterHpPercentage,
+                            pathMarker: activePathMarker,
+                            quickPrayerPreviewEnabled,
+                            radiusMarkers: activeRadiusMarkers,
+                            specRegenTimer: activeSpecRegenTimer,
+                            spellReminder: activeSpellReminder,
+                            targetTrueTile: activeTargetTrueTile,
                             showTickCounter,
                             showTickCounterInfobox,
                             showTickCounterOverhead,
@@ -4796,6 +4863,48 @@ function AppShell({ devHarness, runeliteShell }: { devHarness?: DevHarnessBoot; 
             onDynamicLineOfSightToggle={() => updateSetting('dynamicLineOfSightEnabled', !dynamicLineOfSightEnabled)}
             dynamicLineOfSight={dynamicLineOfSight}
             onDynamicLineOfSightChange={(options) => updateSetting('dynamicLineOfSight', options)}
+            bossHealthIndicatorsEnabled={bossHealthIndicatorsEnabled}
+            onBossHealthIndicatorsToggle={() =>
+              updateSetting('bossHealthIndicatorsEnabled', !bossHealthIndicatorsEnabled)
+            }
+            bossHealthIndicators={bossHealthIndicators}
+            onBossHealthIndicatorsChange={(options) => updateSetting('bossHealthIndicators', options)}
+            colosseumHelperEnabled={colosseumHelperEnabled}
+            onColosseumHelperToggle={() => updateSetting('colosseumHelperEnabled', !colosseumHelperEnabled)}
+            colosseumHelper={colosseumHelper}
+            onColosseumHelperChange={(options) => updateSetting('colosseumHelper', options)}
+            consumableCooldownsEnabled={consumableCooldownsEnabled}
+            onConsumableCooldownsToggle={() => updateSetting('consumableCooldownsEnabled', !consumableCooldownsEnabled)}
+            consumableCooldowns={consumableCooldowns}
+            onConsumableCooldownsChange={(options) => updateSetting('consumableCooldowns', options)}
+            monsterHpPercentageEnabled={monsterHpPercentageEnabled}
+            onMonsterHpPercentageToggle={() =>
+              updateSetting('monsterHpPercentageEnabled', !monsterHpPercentageEnabled)
+            }
+            monsterHpPercentage={monsterHpPercentage}
+            onMonsterHpPercentageChange={(options) => updateSetting('monsterHpPercentage', options)}
+            pathMarkerEnabled={pathMarkerEnabled}
+            onPathMarkerToggle={() => updateSetting('pathMarkerEnabled', !pathMarkerEnabled)}
+            pathMarker={pathMarker}
+            onPathMarkerChange={(options) => updateSetting('pathMarker', options)}
+            quickPrayerPreviewEnabled={quickPrayerPreviewEnabled}
+            onQuickPrayerPreviewToggle={() => updateSetting('quickPrayerPreviewEnabled', !quickPrayerPreviewEnabled)}
+            radiusMarkersEnabled={radiusMarkersEnabled}
+            onRadiusMarkersToggle={() => updateSetting('radiusMarkersEnabled', !radiusMarkersEnabled)}
+            radiusMarkers={radiusMarkers}
+            onRadiusMarkersChange={(options) => updateSetting('radiusMarkers', options)}
+            specRegenTimerEnabled={specRegenTimerEnabled}
+            onSpecRegenTimerToggle={() => updateSetting('specRegenTimerEnabled', !specRegenTimerEnabled)}
+            specRegenTimer={specRegenTimer}
+            onSpecRegenTimerChange={(options) => updateSetting('specRegenTimer', options)}
+            spellReminderEnabled={spellReminderEnabled}
+            onSpellReminderToggle={() => updateSetting('spellReminderEnabled', !spellReminderEnabled)}
+            spellReminder={spellReminder}
+            onSpellReminderChange={(options) => updateSetting('spellReminder', options)}
+            targetTrueTileEnabled={targetTrueTileEnabled}
+            onTargetTrueTileToggle={() => updateSetting('targetTrueTileEnabled', !targetTrueTileEnabled)}
+            targetTrueTile={targetTrueTile}
+            onTargetTrueTileChange={(options) => updateSetting('targetTrueTile', options)}
             statusBarsEnabled={statusBarsEnabled}
             onStatusBarsToggle={() => updateSetting('statusBarsEnabled', !statusBarsEnabled)}
             statusBarsShowValues={statusBarsShowValues}

@@ -35,12 +35,16 @@ import type { DynamicLineOfSightOptions } from '../../types/dynamicLineOfSight';
 import type { EntityHiderOptions } from '../../types/entityHider';
 import type { LineMarker } from '../../types/lineMarkers';
 import { DEFAULT_LINE_MARKER_WIDTH } from '../../types/lineMarkers';
+import type { MonsterHpPercentageOptions } from '../../types/monsterHpPercentage';
 import type { SceneNpcHighlight } from '../../types/npcHighlight';
+import type { PathMarkerOptions } from '../../types/pathMarker';
 import type { PillarAdditionsPlugins } from '../../types/pillarAdditions';
 import type { PlayerConfig } from '../../types/player';
+import type { RadiusMarkersOptions } from '../../types/radiusMarkers';
 import type { SceneDisplayEdits } from '../../types/sceneDisplayEdits';
 import type { Coordinate, SimulationState } from '../../types/simulation';
 import type { StartPositionPreparation } from '../../types/startPositionPreparation';
+import type { TargetTrueTileOptions } from '../../types/targetTrueTile';
 import type { TileGridStyle } from '../../types/tileGrid';
 import type { TileIndicatorConfig } from '../../types/tileIndicators';
 import { DEFAULT_TILE_MARKER_WIDTH, type TileMarker } from '../../types/tileMarkers';
@@ -228,6 +232,14 @@ interface RenderViewport3DProps {
   tileGrid?: TileGridStyle | null;
   /** The Dynamic Line of Sight plugin's options; `null` when it is off. */
   dynamicLineOfSight?: DynamicLineOfSightOptions | null;
+  /** The Path Marker plugin's options; `null` when it is off. */
+  pathMarker?: PathMarkerOptions | null;
+  /** The Radius Markers plugin's options; `null` when it is off. */
+  radiusMarkers?: RadiusMarkersOptions | null;
+  /** The Target True Tile plugin's options; `null` when it is off. */
+  targetTrueTile?: TargetTrueTileOptions | null;
+  /** The Monster HP Percentage plugin's options; `null` when it is off. */
+  monsterHpPercentage?: MonsterHpPercentageOptions | null;
   /** Armed manual spell name for Dynamic LoS range calculation. */
   manualCastSpell?: string | null;
   /** Returns the combat NPC actor id under the cursor (read per frame without React re-renders). */
@@ -361,6 +373,10 @@ export const RenderViewport3D: React.FC<RenderViewport3DProps> = ({
   showCoordinates,
   tileGrid = null,
   dynamicLineOfSight = null,
+  pathMarker = null,
+  radiusMarkers = null,
+  targetTrueTile = null,
+  monsterHpPercentage = null,
   manualCastSpell = null,
   getHoveredCombatNpcActorId,
   encounterDebugFlags = {},
@@ -552,6 +568,10 @@ export const RenderViewport3D: React.FC<RenderViewport3DProps> = ({
   const showCoordinatesRef = useRef(showCoordinates);
   const tileGridRef = useRef(tileGrid);
   const dynamicLineOfSightRef = useRef(dynamicLineOfSight);
+  const pathMarkerRef = useRef(pathMarker);
+  const radiusMarkersRef = useRef(radiusMarkers);
+  const targetTrueTileRef = useRef(targetTrueTile);
+  const monsterHpPercentageRef = useRef(monsterHpPercentage);
   const manualCastSpellRef = useRef(manualCastSpell);
   const getHoveredCombatNpcActorIdRef = useRef(getHoveredCombatNpcActorId);
   const encounterDebugFlagsRef = useRef(encounterDebugFlags);
@@ -691,6 +711,18 @@ export const RenderViewport3D: React.FC<RenderViewport3DProps> = ({
   useEffect(() => {
     dynamicLineOfSightRef.current = dynamicLineOfSight;
   }, [dynamicLineOfSight]);
+  useEffect(() => {
+    pathMarkerRef.current = pathMarker;
+  }, [pathMarker]);
+  useEffect(() => {
+    radiusMarkersRef.current = radiusMarkers;
+  }, [radiusMarkers]);
+  useEffect(() => {
+    targetTrueTileRef.current = targetTrueTile;
+  }, [targetTrueTile]);
+  useEffect(() => {
+    monsterHpPercentageRef.current = monsterHpPercentage;
+  }, [monsterHpPercentage]);
   useEffect(() => {
     manualCastSpellRef.current = manualCastSpell;
   }, [manualCastSpell]);
@@ -2103,6 +2135,10 @@ export const RenderViewport3D: React.FC<RenderViewport3DProps> = ({
           showCoordinates: showCoordinatesRef.current,
           tileGrid: tileGridRef.current,
           dynamicLineOfSight: dynamicLineOfSightRef.current,
+          pathMarker: pathMarkerRef.current,
+          radiusMarkers: radiusMarkersRef.current,
+          targetTrueTile: targetTrueTileRef.current,
+          monsterHpPercentage: monsterHpPercentageRef.current,
           manualCastSpell: manualCastSpellRef.current,
           showNpcClickbox: showNpcClickboxRef.current,
           showTileMarkers: showTileMarkersRef.current,

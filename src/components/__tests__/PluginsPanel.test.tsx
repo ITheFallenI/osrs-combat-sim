@@ -1873,8 +1873,15 @@ describe('PluginsPanel groups', () => {
   it('shows the Colosseum, under its name, only the plugins that act there', () => {
     const { container } = render(<PluginsPanel {...baseProps} encounterKind="sol_heredit" setTimer={setTimer} />);
     const items = outline(container);
-    expect(items.slice(0, 4)).toEqual(['# Colosseum', 'Colosseum Additions', 'TzHaar HP Tracker', '# General']);
+    expect(items.slice(0, 5)).toEqual([
+      '# Colosseum',
+      'Colosseum Additions',
+      'Fortis Colosseum',
+      'TzHaar HP Tracker',
+      '# General',
+    ]);
     expect(Array.from(container.querySelectorAll('.plugin-scope'), (el) => el.textContent)).toEqual([
+      'Colosseum',
       'Colosseum',
       'Inferno, Colosseum',
     ]);
