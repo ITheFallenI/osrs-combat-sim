@@ -1876,7 +1876,7 @@ describe('PluginsPanel groups', () => {
     expect(items.slice(0, 5)).toEqual([
       '# Colosseum',
       'Colosseum Additions',
-      'Fortis Colosseum',
+      'Fortis Helper',
       'TzHaar HP Tracker',
       '# General',
     ]);

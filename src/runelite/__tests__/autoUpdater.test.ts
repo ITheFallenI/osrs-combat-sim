@@ -51,6 +51,7 @@ describe('Electron portable autoUpdater helpers', () => {
     const script = autoUpdater.buildWindowsSwapBatchContent();
     expect(script).toContain('RL_UPD_TARGET');
     expect(script).toContain('RL_UPD_STAGED');
+    expect(script).toContain('ping -n 2 127.0.0.1 >nul');
     expect(script).toContain('copy /y /b "%RL_UPD_STAGED%" "%RL_UPD_TARGET%"');
     expect(script).toContain('move /y "%RL_UPD_BACKUP%" "%RL_UPD_TARGET%"');
     expect(script).toContain('if "%RL_UPD_RELAUNCH%"=="1" start "" "%RL_UPD_TARGET%"');

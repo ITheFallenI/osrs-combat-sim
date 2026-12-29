@@ -207,7 +207,6 @@ export const DEFAULT_MECHANICS_CONFIG: MechanicsConfig = {
   infiniteHealth: false,
   infiniteSpecialAttack: false,
   infinitePrayer: false,
-  alwaysHitOffPrayer: false,
   infiniteStamina: false,
   autoPrepot: true,
   // On by default for the same reason the prayer book treats its unlock scrolls as earned: this

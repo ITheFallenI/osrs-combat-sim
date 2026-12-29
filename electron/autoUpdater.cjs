@@ -125,7 +125,7 @@ function buildWindowsSwapBatchContent() {
     'if errorlevel 1 (',
     '  set /a TRIES+=1',
     '  if %TRIES% GEQ 60 goto cleanup',
-    '  ping -n 1 -w 500 127.0.0.1 >nul',
+    '  ping -n 2 127.0.0.1 >nul',
     '  goto wait_loop',
     ')',
     'copy /y /b "%RL_UPD_STAGED%" "%RL_UPD_TARGET%" >nul 2>&1',

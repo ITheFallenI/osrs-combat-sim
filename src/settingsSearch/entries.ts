@@ -743,26 +743,26 @@ const PLUGIN_ENTRIES: SearchEntry[] = [
     pillars: "the Colosseum's four pillars",
     keywords: ['colosseum', 'colosseum pillars', 'sol heredit', 'fortis'],
   }),
-  plugin('colosseumHelper', 'Fortis Colosseum', {
+  plugin('colosseumHelper', 'Fortis Helper', {
     ...IN_COLOSSEUM,
     keywords: ['colosseum', 'fortis colosseum', 'reinforcements', 't66', 'doom', 'grapple', 'sol heredit', 'wave timer'],
   }),
-  pluginOption('colosseumHelper', 'Fortis Colosseum', 'Reinforcement timer', {
+  pluginOption('colosseumHelper', 'Fortis Helper', 'Reinforcement timer', {
     ...IN_COLOSSEUM,
     description: 'Counts down to the wave gate reinforcements.',
     keywords: ['reinforcements', 't66', '66 ticks', 'wave timer'],
   }),
-  pluginOption('colosseumHelper', 'Fortis Colosseum', 'Show in ticks', {
+  pluginOption('colosseumHelper', 'Fortis Helper', 'Show in ticks', {
     ...IN_COLOSSEUM,
     description: 'Displays the reinforcement timer in ticks instead of seconds.',
     keywords: ['ticks', 'seconds', 'reinforcement timer'],
   }),
-  pluginOption('colosseumHelper', 'Fortis Colosseum', 'Doom stacks', {
+  pluginOption('colosseumHelper', 'Fortis Helper', 'Doom stacks', {
     ...IN_COLOSSEUM,
     description: 'Shows your current Doom stacks out of the death limit.',
     keywords: ['doom', 'stacks', 'modifier'],
   }),
-  pluginOption('colosseumHelper', 'Fortis Colosseum', 'Sol grapple alert', {
+  pluginOption('colosseumHelper', 'Fortis Helper', 'Sol grapple alert', {
     ...IN_COLOSSEUM,
     description: 'Shows which equipment slot Sol Heredit demands during a grapple.',
     keywords: ['grapple', 'unequip', 'sol heredit', 'taunt'],

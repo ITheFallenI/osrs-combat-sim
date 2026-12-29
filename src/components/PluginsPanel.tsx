@@ -1754,7 +1754,7 @@ const PluginsPanelContent: React.FC<PluginsPanelProps> = ({
 
             {showColosseumHelper && (
               <PluginRow
-                label="Fortis Colosseum"
+                label="Fortis Helper"
                 pluginKey="colosseumHelper"
                 scope={ENCOUNTER_PLUGINS.colosseumHelper.label}
                 isOn={colosseumHelperEnabled}
