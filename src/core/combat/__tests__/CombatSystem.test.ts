@@ -4088,3 +4088,191 @@ describe('recoil', () => {
     });
   });
 });
+
+describe('alwaysHitOffPrayer debug practice aid', () => {
+  function runNpcAttack(opts: {
+    style: 'melee' | 'range' | 'magic' | 'typeless';
+    rolledDamage: number;
+    accuracySucceeded: boolean;
+    alwaysHitOffPrayer: boolean;
+    prayerAtLaunch?: PrayerType | null;
+    prayerAtImpact?: PrayerType | null;
+    impactDelayTicks?: number;
+    prayerCheckAt?: 'launch' | 'impact';
+    splashesOnMiss?: boolean;
+    shield?: number;
+    random?: () => number;
+  }) {
+    const world = new WorldState();
+    const npc = makeNpc();
+    const player = makePlayer(opts.shield);
+    player.activePrayer = opts.prayerAtLaunch ?? null;
+    world.actors.set(npc.id, npc);
+    world.actors.set(player.id, player);
+    const delay = opts.impactDelayTicks ?? 0;
+    const system = new CombatSystem({ enablePendingHits: delay > 0, random: opts.random });
+    const events = new TickEvents();
+    let damageInfo: DamageAppliedInfo | null = null;
+    const bridge: CombatBridge = {
+      events,
+      alwaysHitOffPrayer: opts.alwaysHitOffPrayer,
+      onDamageApplied: (info) => {
+        damageInfo = info;
+      },
+    };
+    const attackKind =
+      opts.style === 'melee'
+        ? 'melee_crush'
+        : opts.style === 'range'
+          ? 'range_arrow'
+          : opts.style === 'magic'
+            ? 'magic_fire'
+            : 'typeless';
+    system.processAttackRequest(
+      world,
+      {
+        attacker: npc,
+        target: player,
+        attack: {
+          style: opts.style,
+          attackKind,
+          rolledDamage: opts.rolledDamage,
+          accuracySucceeded: opts.accuracySucceeded,
+          impactDelayTicks: delay,
+          ...(opts.prayerCheckAt === undefined ? {} : { prayerCheckAt: opts.prayerCheckAt }),
+          ...(opts.splashesOnMiss ? { splashesOnMiss: true } : {}),
+        },
+      },
+      bridge,
+    );
+    if (delay > 0) {
+      events.flush();
+      for (let tick = 0; tick <= delay; tick++) {
+        world.tick = tick;
+        if (tick === delay && opts.prayerAtImpact !== undefined) {
+          player.activePrayer = opts.prayerAtImpact;
+        }
+        system.processPendingHits(world, bridge);
+      }
+    }
+    return { player, events: events.flush(), damageInfo };
+  }
+
+  it.each([
+    ['melee', PrayerType.ProtectRange],
+    ['range', PrayerType.ProtectMagic],
+    ['magic', PrayerType.ProtectMelee],
+  ] as const)('turns an off-prayer %s accuracy miss into a real red damage splat', (style, wrongPrayer) => {
+    const { player, events, damageInfo } = runNpcAttack({
+      style,
+      rolledDamage: 35,
+      accuracySucceeded: false,
+      alwaysHitOffPrayer: true,
+      prayerAtLaunch: wrongPrayer,
+      splashesOnMiss: style === 'magic',
+    });
+
+    expect(player.vitals.hp).toBe(64);
+    expect(damageInfo).toMatchObject({ effectiveDamage: 35, prayedCorrectly: false });
+    expect(events.filter((e) => e.type === 'hit_applied')).toEqual([
+      expect.objectContaining({ damage: 35, blocked: false, accurate: true, prayedCorrectly: false }),
+    ]);
+    expect(events.filter((e) => e.type === 'hitsplat_spawned')).toEqual([
+      expect.objectContaining({ amount: 35, hitsplatType: 'damage' }),
+    ]);
+  });
+
+  it.each([
+    ['accurate 0 roll', true],
+    ['inaccurate 0 roll', false],
+  ] as const)('forces at least 1 damage on an off-prayer %s', (_label, accuracySucceeded) => {
+    const { player, events } = runNpcAttack({
+      style: 'range',
+      rolledDamage: 0,
+      accuracySucceeded,
+      alwaysHitOffPrayer: true,
+      prayerAtLaunch: null,
+    });
+
+    expect(player.vitals.hp).toBe(98);
+    expect(events.filter((e) => e.type === 'hitsplat_spawned')).toEqual([
+      expect.objectContaining({ amount: 1, hitsplatType: 'damage' }),
+    ]);
+  });
+
+  it.each([
+    ['launch', PrayerType.ProtectMagic, null, 0],
+    ['launch', null, PrayerType.ProtectMagic, 27],
+    ['impact', null, PrayerType.ProtectMagic, 0],
+    ['impact', PrayerType.ProtectMagic, null, 27],
+  ] as const)(
+    'respects %s prayer timing on delayed hits (launch=%s, impact=%s -> %i dmg)',
+    (prayerCheckAt, prayerAtLaunch, prayerAtImpact, expectedDamage) => {
+      const { player, events } = runNpcAttack({
+        style: 'magic',
+        rolledDamage: 27,
+        accuracySucceeded: false,
+        alwaysHitOffPrayer: true,
+        prayerAtLaunch,
+        prayerAtImpact,
+        impactDelayTicks: 2,
+        prayerCheckAt,
+      });
+
+      expect(player.vitals.hp).toBe(99 - expectedDamage);
+      expect(events.filter((e) => e.type === 'hitsplat_spawned')).toEqual([
+        expect.objectContaining({
+          amount: expectedDamage,
+          hitsplatType: expectedDamage > 0 ? 'damage' : 'block',
+        }),
+      ]);
+    },
+  );
+
+  it('leaves accuracy misses at 0 when disabled (default)', () => {
+    const { player, events } = runNpcAttack({
+      style: 'range',
+      rolledDamage: 35,
+      accuracySucceeded: false,
+      alwaysHitOffPrayer: false,
+      prayerAtLaunch: null,
+    });
+
+    expect(player.vitals.hp).toBe(99);
+    expect(events.filter((e) => e.type === 'hitsplat_spawned')).toEqual([
+      expect.objectContaining({ amount: 0, hitsplatType: 'block' }),
+    ]);
+  });
+
+  it('does not affect typeless attacks', () => {
+    const { player, events } = runNpcAttack({
+      style: 'typeless',
+      rolledDamage: 20,
+      accuracySucceeded: false,
+      alwaysHitOffPrayer: true,
+      prayerAtLaunch: null,
+    });
+
+    expect(player.vitals.hp).toBe(99);
+    expect(events.filter((e) => e.type === 'hitsplat_spawned')).toEqual([
+      expect.objectContaining({ amount: 0, hitsplatType: 'block' }),
+    ]);
+  });
+
+  it('keeps forced off-prayer damage at least 1 even when Elysian mitigates a 1-damage roll', () => {
+    const { player, events } = runNpcAttack({
+      style: 'melee',
+      rolledDamage: 1,
+      accuracySucceeded: false,
+      alwaysHitOffPrayer: true,
+      prayerAtLaunch: null,
+      shield: ELYSIAN_SPIRIT_SHIELD,
+      random: () => 0.1, // < 0.7 -> Elysian procs (floor(1 * 0.75) = 0 without floor-1 clamp)
+    });
+
+    expect(player.vitals.hp).toBe(98);
+    expect(events.filter((e) => e.type === 'hitsplat_spawned')).toEqual([
+      expect.objectContaining({ amount: 1, hitsplatType: 'damage' }),
+    ]);
+  });
+});

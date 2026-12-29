@@ -1257,7 +1257,8 @@ export const DebugSidebarPanel: React.FC<DebugSidebarPanelProps> = ({
   const infinitePrayerOn = effectiveConfig.infinitePrayer === true;
   const infiniteSpecOn = effectiveConfig.infiniteSpecialAttack === true;
   const infiniteRunOn = effectiveConfig.infiniteStamina === true;
-  const anyAidOn = godModeOn || infinitePrayerOn || infiniteSpecOn || infiniteRunOn;
+  const alwaysHitOffPrayerOn = effectiveConfig.alwaysHitOffPrayer === true;
+  const anyAidOn = godModeOn || infinitePrayerOn || infiniteSpecOn || infiniteRunOn || alwaysHitOffPrayerOn;
   const allAidsOn = godModeOn && infinitePrayerOn && infiniteSpecOn && infiniteRunOn;
 
   const [px, py] = simulationState.playerPosition;
@@ -1334,6 +1335,18 @@ export const DebugSidebarPanel: React.FC<DebugSidebarPanelProps> = ({
             />
             Infinite Run Energy
           </label>
+          <label
+            className="rl-check-row"
+            title="NPC melee, ranged, and magic attacks bypass accuracy and deal at least 1 damage whenever you miss the right protection prayer."
+          >
+            <input
+              type="checkbox"
+              disabled={replaying}
+              checked={alwaysHitOffPrayerOn}
+              onChange={(e) => applyConfigPatch({ alwaysHitOffPrayer: e.target.checked })}
+            />
+            100% NPC Hit Off-Prayer
+          </label>
 
           <div className="rl-btn-row">
             <button
@@ -1361,6 +1374,7 @@ export const DebugSidebarPanel: React.FC<DebugSidebarPanelProps> = ({
                   infinitePrayer: false,
                   infiniteSpecialAttack: false,
                   infiniteStamina: false,
+                  alwaysHitOffPrayer: false,
                 })
               }
             >

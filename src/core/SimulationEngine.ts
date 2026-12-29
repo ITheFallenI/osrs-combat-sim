@@ -359,9 +359,14 @@ const PARTNER_STREAM_SALT = 0x9a27;
 
 /** The practice aids and account unlocks as a partner has them, whatever the user turned on. */
 const PARTNER_OWN_MECHANICS: Readonly<Partial<MechanicsConfig>> = Object.fromEntries(
-  ['infiniteHealth', 'infinitePrayer', 'infiniteSpecialAttack', 'infiniteStamina', ...PLAYER_MECHANICS_TOGGLE_KEYS].map(
-    (key) => [key, DEFAULT_MECHANICS_CONFIG[key]],
-  ),
+  [
+    'infiniteHealth',
+    'infinitePrayer',
+    'infiniteSpecialAttack',
+    'infiniteStamina',
+    'alwaysHitOffPrayer',
+    ...PLAYER_MECHANICS_TOGGLE_KEYS,
+  ].map((key) => [key, DEFAULT_MECHANICS_CONFIG[key]]),
 );
 
 interface PendingNpcDefeat {
@@ -1076,6 +1081,7 @@ export class SimulationEngine {
       events: this.tickEvents,
       ...(partner === null ? {} : { random: partner.random }),
       infiniteHealth: this.mechanicsFor(victim).infiniteHealth,
+      alwaysHitOffPrayer: this.mechanicsFor(victim).alwaysHitOffPrayer === true,
       incomingDamageMultiplier: resolveDynamic(rules?.incomingDamageMultiplier, victimCtx),
       outgoingDamageMultiplier: resolveDynamic(rules?.outgoingDamageMultiplier, dealerCtx),
       specDamageMultiplier: resolveDynamic(rules?.specialAttacks?.damageMultiplier, dealerCtx),

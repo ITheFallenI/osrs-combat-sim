@@ -137,9 +137,12 @@ export interface PartnerBootstrap {
 // bolts had one. Version 37 plays back only.
 // Version 39: Echo boots (28945) recoil 1 onto an NPC beside the player that damages them; an imported
 // setup could already carry them, which reflected nothing before. Version 38 plays back only.
+// Version 40: `alwaysHitOffPrayer` debug aid lets off-prayer NPC melee/ranged/magic attacks bypass
+// accuracy and deal at least 1 damage; with it off (the default), fights reproduce version 39 identically.
+// Version 39 plays back only.
 // Simulated partners (`partners`, `partnerVersion`) came without a bump: a solo run has neither field and
 // re-simulates as before, and no recording had partners to be misread.
-export const ENGINE_RUN_BOOTSTRAP_VERSION = 39;
+export const ENGINE_RUN_BOOTSTRAP_VERSION = 40;
 
 export interface EngineRunConfig {
   completionOwnership: EncounterCompletionOwnership;

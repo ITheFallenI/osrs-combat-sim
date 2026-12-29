@@ -127,6 +127,8 @@ export interface AttackResolution {
   style: DamageType;
   attackKind: AttackKind;
   rolledDamage: DamageValue;
+  /** Pre-miss scaled roll (`>= 1`) retained for the `alwaysHitOffPrayer` debug aid. */
+  offPrayerRolledDamage?: number;
   accuracySucceeded: boolean;
   /**
    * The roll failed, but the hit still deals `rolledDamage`, with no minimum: an opal or pearl bolt's
@@ -296,6 +298,8 @@ export interface CombatBridge {
   /** The stream this hit rolls on, when it is not the shared one: a partner's own. */
   random?: () => number;
   infiniteHealth?: boolean;
+  /** Debug practice aid: off-prayer NPC melee/ranged/magic attacks bypass accuracy and deal at least 1 damage. */
+  alwaysHitOffPrayer?: boolean;
   enablePendingHits?: boolean;
   incomingDamageMultiplier?: number;
   outgoingDamageMultiplier?: number;
@@ -664,9 +668,16 @@ export class CombatSystem {
       const baseDamage = attack.accuracySucceeded ? roll : 0;
       const boostedDamage = baseDamage + Math.floor((baseDamage * (attack.damageBonusPercent ?? 0)) / 100);
       const scaledDamage = Math.max(0, Math.floor(boostedDamage * (bridge.incomingDamageMultiplier ?? 1)));
+      let offPrayerRolledDamage: number | undefined;
+      if (bridge.alwaysHitOffPrayer === true && attack.style !== 'typeless') {
+        const rawRoll = Math.max(1, roll);
+        const boostedRaw = rawRoll + Math.floor((rawRoll * (attack.damageBonusPercent ?? 0)) / 100);
+        offPrayerRolledDamage = Math.max(1, Math.floor(boostedRaw * (bridge.incomingDamageMultiplier ?? 1)));
+      }
       attack = {
         ...attack,
         rolledDamage: scaledDamage,
+        ...(offPrayerRolledDamage === undefined ? {} : { offPrayerRolledDamage }),
         damageBonusPercent: undefined,
       };
     }
@@ -759,6 +770,7 @@ export class CombatSystem {
         launchTick: currentTick,
         impactTick: currentTick + attack.impactDelayTicks,
         rolledDamage: attack.accuracySucceeded || attack.dealsDamageOnMiss === true ? damageRoll : 0,
+        ...(attack.offPrayerRolledDamage === undefined ? {} : { offPrayerRolledDamage: attack.offPrayerRolledDamage }),
         ...(attack.maxDamage === undefined ? {} : { maxDamage: attack.maxDamage }),
         damageCapAtCalculation,
         ...(capAtImpact ? { capAtImpact: true } : {}),
@@ -978,6 +990,9 @@ export class CombatSystem {
           style: pendingHit.style,
           attackKind: pendingHit.attackKind,
           rolledDamage: pendingHit.rolledDamage,
+          ...(pendingHit.offPrayerRolledDamage === undefined
+            ? {}
+            : { offPrayerRolledDamage: pendingHit.offPrayerRolledDamage }),
           maxDamage: pendingHit.maxDamage,
           accuracySucceeded: pendingHit.accuracySucceeded,
           dealsDamageOnMiss: pendingHit.dealsDamageOnMiss,
@@ -1346,11 +1361,23 @@ export class CombatSystem {
       }
       return damage;
     };
-    let baseDamage = attack.accuracySucceeded || attack.dealsDamageOnMiss === true ? scaleRoll(resolved) : 0;
+    const activePrayer = activePrayerOverride !== undefined ? activePrayerOverride : this.getActivePrayer(target);
+    const forcedOffPrayerHit =
+      bridge.alwaysHitOffPrayer === true &&
+      source.kind === 'npc' &&
+      target.kind === 'player' &&
+      attack.style !== 'typeless' &&
+      !this.didPrayCorrectly(attack.style, activePrayer);
+    const effectiveAccuracySucceeded = attack.accuracySucceeded || forcedOffPrayerHit;
+
+    let baseDamage = effectiveAccuracySucceeded || attack.dealsDamageOnMiss === true ? scaleRoll(resolved) : 0;
+    if (forcedOffPrayerHit) {
+      baseDamage = Math.max(1, attack.offPrayerRolledDamage ?? baseDamage);
+    }
     const rolledDamage = baseDamage;
     // The roll is the hit's maximum: its own maximum (`maxDamage`), scaled as the roll was.
     let rolledMax =
-      attack.accuracySucceeded &&
+      effectiveAccuracySucceeded &&
       attack.maxDamage !== undefined &&
       attack.maxDamage > 0 &&
       rolledDamage === scaleRoll(attack.maxDamage);
@@ -1371,7 +1398,7 @@ export class CombatSystem {
         style: attack.style,
         attackKind: attack.attackKind,
         damage: baseDamage,
-        accurate: attack.accuracySucceeded,
+        accurate: effectiveAccuracySucceeded,
         launchTick,
         ...(thrallHit ? { via: 'thrall' as const } : {}),
       });
@@ -1400,7 +1427,7 @@ export class CombatSystem {
       // attaches the varp to every swing, so ungating this poisons the player off a miss —
       // a blue 0 splat that applies venom. Deliberately keyed to accuracy and not to
       // `effectiveDamage`, which an overhead can zero on a hit that did land.
-      attack.accuracySucceeded ? attack.applyPoison : undefined,
+      effectiveAccuracySucceeded ? attack.applyPoison : undefined,
       attack.onKillEffect,
       attack.expectedHit,
       activePrayerOverride,
@@ -1422,7 +1449,7 @@ export class CombatSystem {
       blocked: damageApplied.effectiveDamage === 0,
       attackKind: attack.attackKind,
       prayedCorrectly: damageApplied.prayedCorrectly,
-      accurate: attack.accuracySucceeded,
+      accurate: effectiveAccuracySucceeded,
     };
     bridge.events.emit(hitAppliedEvent);
 
@@ -1439,7 +1466,7 @@ export class CombatSystem {
       ...(maxHit ? { maxHit: true } : {}),
       ...(isOtherSourceSplat(source, target, attack) ? { otherSource: true } : {}),
     };
-    const splashed = attack.splashesOnMiss === true && !attack.accuracySucceeded && target.kind === 'player';
+    const splashed = attack.splashesOnMiss === true && !effectiveAccuracySucceeded && target.kind === 'player';
     if (!splashed) bridge.events.emit(hitsplatEvent);
 
     // Read before the report: an encounter rule can end a partner there, and the engine then announces it.
@@ -1695,23 +1722,31 @@ export class CombatSystem {
   ): DamageAppliedInfo {
     const hpBefore = target.vitals.hp;
     const activePrayer = activePrayerOverride !== undefined ? activePrayerOverride : this.getActivePrayer(target);
+    const isForcedOffPrayerHit =
+      bridge.alwaysHitOffPrayer === true &&
+      this.isNpcActor(source) &&
+      this.isPlayerActor(target) &&
+      attackType !== 'typeless' &&
+      !this.didPrayCorrectly(attackType, activePrayer);
     // /w/Staff_of_the_dead#Special_attack. Resolve at impact, before prayer and shield reductions;
     // NPC encounter multipliers have already been snapshotted at launch.
     if (this.isPlayerActor(target) && attackType === 'melee') {
-      baseDamage = Math.floor(baseDamage * powerOfDeathMeleeMultiplier(target, tick));
+      const reduced = Math.floor(baseDamage * powerOfDeathMeleeMultiplier(target, tick));
+      baseDamage = isForcedOffPrayerHit && baseDamage > 0 ? Math.max(1, reduced) : reduced;
     }
     if (bridge.incomingDamageMultiplier !== undefined && target.kind === 'player') {
       baseDamage = Math.max(0, Math.floor(baseDamage * bridge.incomingDamageMultiplier));
     }
     const prayerAdjustedDamage = this.calculateDamage(baseDamage, attackType, activePrayer, prayerReduction);
     const cappedDamage = capToCalculationHp(prayerAdjustedDamage, damageCapAtCalculation);
-    const mitigatedDamage =
+    const rawMitigatedDamage =
       cappedDamage > 0 &&
       this.isNpcActor(source) &&
       this.isPlayerActor(target) &&
       target.equipment.shield === ELYSIAN_SPIRIT_SHIELD_ID
         ? applyElysianDamageMitigation(cappedDamage, this.randomFor(bridge)())
         : cappedDamage;
+    const mitigatedDamage = isForcedOffPrayerHit && cappedDamage > 0 ? Math.max(1, rawMitigatedDamage) : rawMitigatedDamage;
     const hitCap = this.isNpcActor(target) ? target.incomingHitCap : undefined;
     const capReplacedDamage =
       hitCap !== undefined && mitigatedDamage > hitCap.above

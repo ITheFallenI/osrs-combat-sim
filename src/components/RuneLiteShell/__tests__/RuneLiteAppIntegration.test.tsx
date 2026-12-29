@@ -303,7 +303,7 @@ describe('RuneLite App end-to-end integration (Lobby, Scenario Builder, Inventor
       expect(simProbe.current?.engine?.getState().mechanicsConfig.infiniteHealth).toBe(true);
     });
 
-    // Switch back to Debug tab mid-fight -> toggle Infinite Prayer and All Off live
+    // Switch back to Debug tab mid-fight -> toggle Infinite Prayer, 100% NPC Hit Off-Prayer, and All Off live
     fireEvent.click(screen.getByRole('button', { name: 'Debug (God Mode & Aids)' }));
     const infPrayer = screen.getByLabelText('Infinite Prayer') as HTMLInputElement;
     expect(infPrayer.checked).toBe(false);
@@ -312,10 +312,26 @@ describe('RuneLite App end-to-end integration (Lobby, Scenario Builder, Inventor
       expect(simProbe.current?.engine?.getState().mechanicsConfig.infinitePrayer).toBe(true);
     });
 
+    const alwaysHitOffPrayer = screen.getByLabelText('100% NPC Hit Off-Prayer') as HTMLInputElement;
+    expect(alwaysHitOffPrayer.checked).toBe(false);
+    fireEvent.click(alwaysHitOffPrayer);
+    await waitFor(() => {
+      expect(simProbe.current?.engine?.getState().mechanicsConfig.alwaysHitOffPrayer).toBe(true);
+    });
+
     fireEvent.click(screen.getByRole('button', { name: 'All Off' }));
     await waitFor(() => {
       expect(simProbe.current?.engine?.getState().mechanicsConfig.infiniteHealth).toBe(false);
       expect(simProbe.current?.engine?.getState().mechanicsConfig.infinitePrayer).toBe(false);
+      expect(simProbe.current?.engine?.getState().mechanicsConfig.alwaysHitOffPrayer).toBe(false);
+    });
+
+    // All On turns on invulnerability aids without enabling 100% NPC Hit Off-Prayer
+    fireEvent.click(screen.getByRole('button', { name: 'All On' }));
+    await waitFor(() => {
+      expect(simProbe.current?.engine?.getState().mechanicsConfig.infiniteHealth).toBe(true);
+      expect(simProbe.current?.engine?.getState().mechanicsConfig.infinitePrayer).toBe(true);
+      expect(simProbe.current?.engine?.getState().mechanicsConfig.alwaysHitOffPrayer).toBe(false);
     });
   });
 });

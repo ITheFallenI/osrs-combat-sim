@@ -24,6 +24,8 @@ export interface MechanicsConfig {
   infiniteHealth: boolean;
   infiniteSpecialAttack?: boolean;
   infinitePrayer?: boolean;
+  /** Debug practice aid: NPC melee/ranged/magic hits bypass accuracy and deal >= 1 damage when off-prayer. */
+  alwaysHitOffPrayer?: boolean;
   autoPrepot?: boolean;
   waves?: boolean;
   fireballs?: boolean;
@@ -151,6 +153,7 @@ export const BOOLEAN_MECHANICS_KEYS = [
   'infiniteHealth',
   'infiniteSpecialAttack',
   'infinitePrayer',
+  'alwaysHitOffPrayer',
   'doubleDeathCharge',
   'masterCombatAchievements',
   'upgradedPrayers',
@@ -204,6 +207,7 @@ export const DEFAULT_MECHANICS_CONFIG: MechanicsConfig = {
   infiniteHealth: false,
   infiniteSpecialAttack: false,
   infinitePrayer: false,
+  alwaysHitOffPrayer: false,
   infiniteStamina: false,
   autoPrepot: true,
   // On by default for the same reason the prayer book treats its unlock scrolls as earned: this
