@@ -240,6 +240,19 @@ export interface ElectronUpdateState {
   readonly isPortable: boolean;
 }
 
+export interface SavedDesktopKeybinds {
+  readonly unified?: {
+    readonly gamePanel?: Readonly<Record<string, string>>;
+    readonly camera?: Readonly<Record<string, string>>;
+    readonly plugins?: Readonly<Record<string, string>>;
+    readonly ui?: Readonly<Record<string, string>>;
+  };
+  readonly shell?: {
+    readonly sidebarToggleKey?: RuneliteKeybind;
+    readonly panelToggleKey?: RuneliteKeybind;
+  };
+}
+
 export interface RuneliteDesktopBridge {
   readonly isElectron: boolean;
   readonly platform: string;
@@ -277,6 +290,8 @@ export interface RuneliteDesktopBridge {
   pickRuneliteProfileFile: () => Promise<ParsedRuneliteProfile | null>;
   getInitialRuneliteImport: () => Promise<ParsedRuneliteProfile | null>;
   getRuneliteInventorySetups: () => Promise<RuneliteInventorySetupsResponse>;
+  loadSavedKeybindsSync?: () => SavedDesktopKeybinds | null;
+  saveKeybinds?: (patch: SavedDesktopKeybinds) => Promise<boolean>;
   getUpdateState?: () => Promise<ElectronUpdateState | null>;
   checkForUpdates?: () => Promise<ElectronUpdateState | null>;
   setAutoUpdateEnabled?: (enabled: boolean) => Promise<ElectronUpdateState | null>;

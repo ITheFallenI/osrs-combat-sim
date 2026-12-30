@@ -274,7 +274,7 @@ const MALFORMED_SETTINGS = {
   bossHealthIndicatorsEnabled: 'yes',
   bossHealthIndicators: { showBossThresholds: 'yes', customPercentages: 42, markerColor: 'white', showLabels: 1 },
   colosseumHelperEnabled: 'yes',
-  colosseumHelper: { showReinforcementTimer: 1, reinforcementInTicks: 'no', showDoomCounter: null, showSolGrappleAlert: 0 },
+  colosseumHelper: { showWaveTickCounter: 'no', showReinforcementTimer: 1, reinforcementInTicks: 'no', showDoomCounter: null, showMistakeCounter: 0 },
   consumableCooldownsEnabled: 'yes',
   consumableCooldowns: { showFood: 'yes', showComboFood: 0, showPotions: null, showTicks: 'no', textColor: 'gold' },
   monsterHpPercentageEnabled: 'yes',

@@ -1,8 +1,11 @@
 // @vitest-environment happy-dom
 
+import fs from 'node:fs';
 import { createRequire } from 'node:module';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { loadUnifiedKeybindStore, UNIFIED_KEYBINDS_KEY } from '../../hooks/keybindStore';
+import os from 'node:os';
+import path from 'node:path';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { __resetKeybindStoreForTest, loadUnifiedKeybindStore, UNIFIED_KEYBINDS_KEY } from '../../hooks/keybindStore';
 import { PERSISTED_SETTINGS_DEFAULTS, type PersistedSettings } from '../../hooks/usePersistedSettings';
 import { DEFAULT_TILE_INDICATOR_CONFIG } from '../../types/tileIndicators';
 import { applyRuneliteProfile, DEFAULT_RUNELITE_IMPORT_SELECTION } from '../applyRuneliteProfile';
@@ -30,6 +33,22 @@ const rlProfile = require('../../../electron/runeliteProfile.cjs') as {
   extractRuneliteSettings: (props: Record<string, string>, meta?: { name?: string }) => ParsedRuneliteProfile;
   extractInventorySetups: (props: Record<string, string>) => RuneliteInventorySetupEntry[];
 };
+
+const keybindsStorage = require('../../../electron/keybindsStorage.cjs') as {
+  readKeybindsFile: (filePath: string) => { unified?: Record<string, unknown>; shell?: Record<string, unknown> } | null;
+  writeKeybindsFile: (filePath: string, patch: Record<string, unknown>) => boolean;
+};
+
+const tempDirs: string[] = [];
+
+afterEach(() => {
+  localStorage.clear();
+  __resetKeybindStoreForTest();
+  while (tempDirs.length > 0) {
+    const dir = tempDirs.pop()!;
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
 
 describe('RuneLite profile parser (electron/runeliteProfile.cjs)', () => {
   it('parses Java .properties escapes and filters out sensitive keys', () => {
@@ -255,6 +274,88 @@ inventorysetups.setupsV3_hash_b={"inv":[{"id":6685,"q":1}],"eq":[{"id":25884,"q"
     expect(formatOsrsStackQty(16000)).toBe('16000');
     expect(formatOsrsStackQty(225)).toBe('225');
     expect(formatOsrsStackQty(1)).toBeNull();
+  });
+
+  it('still applies valid F-key and camera remaps when a profile also contains an unsupported dragHotkey', () => {
+    const props = rlProfile.parsePropertiesText(`
+runelite.dragHotkey=0\\:64
+runelite.keyremappingplugin=true
+keyremapping.cameraRemap=true
+keyremapping.fkeyRemap=true
+keyremapping.up=87\\:0
+keyremapping.f1=49\\:0
+keyremapping.f3=51\\:0
+keyremapping.f5=53\\:0
+    `);
+    const parsed = rlProfile.extractRuneliteSettings(props, { name: 'ShiftDrag' });
+    let shell: RuneliteShellSettings = { ...DEFAULT_RUNELITE_SHELL_SETTINGS };
+    const summary = applyRuneliteProfile(parsed, DEFAULT_RUNELITE_IMPORT_SELECTION, {
+      currentShell: shell,
+      updateShell: (patch) => {
+        shell = { ...shell, ...patch };
+      },
+      currentSettings: PERSISTED_SETTINGS_DEFAULTS,
+      updateSetting: vi.fn(),
+      currentTileIndicators: { enabled: true, config: DEFAULT_TILE_INDICATOR_CONFIG },
+      replaceTileIndicators: vi.fn(),
+      replaceAntiDrag: vi.fn(),
+      importInventoryTags: vi.fn(),
+    });
+
+    const keybinds = loadUnifiedKeybindStore();
+    expect(keybinds.gamePanel.combat).toBe('1');
+    expect(keybinds.gamePanel.inventory).toBe('3');
+    expect(keybinds.gamePanel.prayer).toBe('5');
+    expect(keybinds.camera.orbitTiltUp).toBe('w');
+    expect(summary.appliedItems.some((item) => item.includes('keybind'))).toBe(true);
+  });
+
+  it('persists and merges unified and shell keybinds atomically on disk via electron/keybindsStorage.cjs', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rl-keybinds-'));
+    tempDirs.push(dir);
+    const filePath = path.join(dir, 'keybinds.json');
+
+    expect(keybindsStorage.readKeybindsFile(filePath)).toBeNull();
+    expect(
+      keybindsStorage.writeKeybindsFile(filePath, {
+        unified: { gamePanel: { inventory: '1', prayer: '2' } },
+      }),
+    ).toBe(true);
+    expect(
+      keybindsStorage.writeKeybindsFile(filePath, {
+        shell: {
+          sidebarToggleKey: {
+            key: 'F9',
+            ctrl: true,
+            alt: false,
+            shift: false,
+            meta: false,
+            display: 'Ctrl+F9',
+            scimKey: 'Ctrl+F9',
+          },
+        },
+      }),
+    ).toBe(true);
+
+    const loaded = keybindsStorage.readKeybindsFile(filePath);
+    expect(loaded).toEqual({
+      unified: { gamePanel: { inventory: '1', prayer: '2' } },
+      shell: {
+        sidebarToggleKey: {
+          key: 'F9',
+          ctrl: true,
+          alt: false,
+          shift: false,
+          meta: false,
+          display: 'Ctrl+F9',
+          scimKey: 'Ctrl+F9',
+        },
+      },
+    });
+
+    // Corrupt JSON returns null gracefully without throwing.
+    fs.writeFileSync(filePath, '{corrupt', 'utf-8');
+    expect(keybindsStorage.readKeybindsFile(filePath)).toBeNull();
   });
 
   beforeEach(() => {

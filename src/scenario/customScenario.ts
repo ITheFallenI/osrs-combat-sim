@@ -18,7 +18,7 @@ import { INFERNO_PILLARS, PILLAR_SIZE, type PillarKey } from '../encounters/infe
 import { WARBAND_ARCHER_NPC_ID, WARBAND_BERSERKER_NPC_ID, WARBAND_SEER_NPC_ID } from '../npcs/colosseum/constants';
 import { JAGUAR_WARRIOR_NPC_ID } from '../npcs/colosseum/jaguarWarrior';
 import { JAVELIN_COLOSSUS_NPC_ID } from '../npcs/colosseum/javelinColossus';
-import { MANTICORE_NPC_ID } from '../npcs/colosseum/manticore';
+import { MANTICORE_NPC_ID, MANTICORE_ORB_SPOTANIMS } from '../npcs/colosseum/manticore';
 import { MINOTAUR_NPC_ID, MINOTAUR_ROUTEFIND_NPC_ID } from '../npcs/colosseum/minotaur';
 import { SERPENT_SHAMAN_NPC_ID } from '../npcs/colosseum/serpentShaman';
 import { SHOCKWAVE_COLOSSUS_NPC_ID } from '../npcs/colosseum/shockwaveColossus';
@@ -714,6 +714,20 @@ export function generateRandomScenario(arena: ScenarioArenaId): CustomScenarioCo
   };
 }
 
+// manticoreHeldOrbs returns the currently held slots bottom first. Only a full
+// set can be represented by a pre-charged starting scenario.
+export function heldManticoreMode(state: SimulationState, actorId: string): ManticoreScenarioMode {
+  const held =
+    state.encounter.kind === 'sol_heredit'
+      ? state.encounter.visuals.heldOrbs?.filter((o) => o.actorId === actorId)
+      : undefined;
+  if (held?.length === 3) {
+    if (held[0]?.spotAnimId === MANTICORE_ORB_SPOTANIMS.ranged) return 'charged_ranged';
+    if (held[0]?.spotAnimId === MANTICORE_ORB_SPOTANIMS.magic) return 'charged_magic';
+  }
+  return 'uncharged';
+}
+
 /** Snapshot live player + NPCs from the currently running Colosseum or Inferno fight. */
 export function snapshotScenarioFromSimulation(arena: ScenarioArenaId, state: SimulationState): CustomScenarioConfig {
   const placements: ScenarioPlacement[] = [];
@@ -731,7 +745,7 @@ export function snapshotScenarioFromSimulation(arena: ScenarioArenaId, state: Si
           kind,
           x,
           y,
-          ...(kind === 'manticore' ? { manticoreMode: 'uncharged' as const } : {}),
+          ...(kind === 'manticore' ? { manticoreMode: heldManticoreMode(state, npc.id) } : {}),
         });
       }
     } else {
@@ -742,6 +756,7 @@ export function snapshotScenarioFromSimulation(arena: ScenarioArenaId, state: Si
     }
   }
 
+  const wave = arena === 'colosseum' && state.encounter.kind === 'sol_heredit' ? state.encounter.state : null;
   const destroyedPillars =
     arena === 'inferno' && state.encounter.kind === 'inferno'
       ? {
@@ -756,12 +771,14 @@ export function snapshotScenarioFromSimulation(arena: ScenarioArenaId, state: Si
     arena,
     playerTile: [Math.round(state.playerPosition[0]), Math.round(state.playerPosition[1])],
     placements,
+    ...(wave?.run && wave.run.wave <= 11 ? { waveNumber: wave.run.wave } : {}),
+    ...(wave ? { modifiers: { ...wave.modifiers } } : {}),
     ...(destroyedPillars ? { destroyedPillars } : {}),
     countdownSeconds: 3,
   };
 }
 
-function colosseumKindFromNpcType(npcTypeId: number | undefined): ColosseumScenarioNpcKind | null {
+export function colosseumKindFromNpcType(npcTypeId: number | undefined): ColosseumScenarioNpcKind | null {
   switch (npcTypeId) {
     case WARBAND_BERSERKER_NPC_ID:
       return 'fremennikBerserker';

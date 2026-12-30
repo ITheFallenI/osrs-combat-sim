@@ -23,6 +23,7 @@ import { MINOTAUR_NPC_ID, MINOTAUR_ROUTEFIND_NPC_ID } from '../../npcs/colosseum
 import { warbanderDefinition } from '../../npcs/colosseum/warband';
 import { CollisionFlag } from '../../rs/collision/CollisionFlag';
 import { COLOSSEUM_SPAWN_PRESETS } from '../colosseumPresets';
+import { solveColosseumScenario } from '../colosseumSolver';
 import {
   COLOSSEUM_CUSTOM_SCENARIO_KEY,
   COLOSSEUM_PILLARS,
@@ -626,6 +627,11 @@ describe('Custom Scenario Builder (Colosseum & Inferno)', () => {
     expect(captured.arena).toBe('colosseum');
     expect(captured.playerTile).toEqual([25, 25]);
     expect(captured.placements).toHaveLength(11);
+    expect(captured.placements.filter((n) => n.kind === 'manticore').map((n) => n.manticoreMode)).toEqual([
+      'uncharged',
+      'charged_ranged',
+      'charged_magic',
+    ]);
 
     // Advance 8 ticks with all 11 mobs active
     for (let i = 0; i < 8; i++) engine.advanceTick([25, 25]);
@@ -795,8 +801,8 @@ describe('Custom Scenario Builder (Colosseum & Inferno)', () => {
     expect(engine.getState().npcs).toHaveLength(4);
   });
 
-  it('validates and simulates all 14 Fortis Colosseum hard-spawn presets with authentic tick timing', () => {
-    expect(COLOSSEUM_SPAWN_PRESETS.length).toBeGreaterThanOrEqual(14);
+  it('validates and simulates all 15 Fortis Colosseum hard-spawn presets with authentic tick timing', () => {
+    expect(COLOSSEUM_SPAWN_PRESETS.length).toBeGreaterThanOrEqual(15);
     const seenIds = new Set<string>();
 
     for (const preset of COLOSSEUM_SPAWN_PRESETS) {
@@ -873,7 +879,9 @@ describe('Custom Scenario Builder (Colosseum & Inferno)', () => {
     expect(mino?.npcTypeId).toBe(MINOTAUR_ROUTEFIND_NPC_ID);
   });
 
-  it('browses, filters, loads, and plays Colosseum hard-spawn presets in ScenarioSidebarPanel and ScenarioBuilderModal', () => {
+  it('browses, filters, loads, and plays Colosseum hard-spawn presets in ScenarioSidebarPanel and ScenarioBuilderModal', {
+    timeout: 15000,
+  }, async () => {
     const onChange = vi.fn();
     const onOpenModal = vi.fn();
     const onPlay = vi.fn();
@@ -925,10 +933,19 @@ describe('Custom Scenario Builder (Colosseum & Inferno)', () => {
     }
 
     render(<ModalPresetHarness />);
-    fireEvent.click(screen.getByRole('tab', { name: /Hard Presets/ }));
+    fireEvent.click(screen.getByRole('tab', { name: /Presets/ }));
     fireEvent.click(screen.getByText('DS: Jav + Mant (W10)'));
     expect(latest.value.placements).toHaveLength(7);
     expect(latest.value.reinforcements).toEqual(['minotaur', 'serpentShaman']);
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Solver' }));
+    expect(screen.getByText('Wave Auto-Solver')).toBeTruthy();
+    expect(await screen.findByText(/Tick-by-Tick Plan/, {}, { timeout: 10000 })).toBeTruthy();
+    expect(screen.queryByRole('link', { name: /solsurvivor/ })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /Least effort/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Next plan tick' }));
+    expect(screen.getByRole('button', { name: 'Try move at T+1' })).toBeTruthy();
+    expect(latest.value.placements).toHaveLength(7);
 
     // Switch back to Inspector, select Javelin, set custom spawn delay +6 ticks, change T+66 reinforcements to Off
     fireEvent.click(screen.getByRole('tab', { name: 'Inspector' }));
@@ -1066,5 +1083,46 @@ describe('Custom Scenario Builder (Colosseum & Inferno)', () => {
 
     fireEvent.click(screen.getByTitle('Turn off all modifiers'));
     expect(onChange).toHaveBeenCalledWith({});
+  });
+
+  it('auto-solves Colosseum Ranger + Lion Double South and East Stacks cleanly without leaking global arena config', () => {
+    const beforeArena = getArenaConfig();
+    const beforeFallback = getArenaAllowUnboundedFallback();
+
+    // 1. Double South Mant(29,31, uncharged_ranged) + Jav(32,27):
+    // Solver discovers north rotation safespots both (0 hits), AND keeps NW A-Tile (23,43) with exact 0-clash off-tick!
+    const cleanReport = solveColosseumScenario({
+      version: 1,
+      arena: 'colosseum',
+      playerTile: [23, 36],
+      placements: [
+        { id: 'm1', kind: 'manticore', x: 29, y: 31, manticoreMode: 'uncharged_ranged' },
+        { id: 'j1', kind: 'javelinColossus', x: 32, y: 27 },
+      ],
+      countdownSeconds: 3,
+    });
+    expect(cleanReport.solutions.length).toBeGreaterThanOrEqual(2);
+    expect(cleanReport.solutions[0]?.clashCount).toBe(0);
+    expect(cleanReport.solutions[0]?.verdict).toBe('safespotted');
+    const nwAPlan = cleanReport.solutions.find((p) => p.id === 'nw_a');
+    expect(nwAPlan).toBeDefined();
+    expect(nwAPlan?.verdict).toBe('clean_offtick');
+    expect(nwAPlan?.clashCount).toBe(0);
+    // Verifies exact prayer schedule on NW A-Tile: Jav Range T+9/T+14/T+19, Mant Range/Mage/Melee T+16/T+17/T+18
+    expect(nwAPlan?.timeline.find((r) => r.tickOffset === 9)?.recommendedPrayer).toBe('range');
+    expect(nwAPlan?.timeline.find((r) => r.tickOffset === 16)?.recommendedPrayer).toBe('range');
+    expect(nwAPlan?.timeline.find((r) => r.tickOffset === 17)?.recommendedPrayer).toBe('magic');
+    expect(nwAPlan?.timeline.find((r) => r.tickOffset === 18)?.recommendedPrayer).toBe('melee');
+    expect(nwAPlan?.timeline.find((r) => r.tickOffset === 19)?.recommendedPrayer).toBe('range');
+
+    // 2. Double South Jav(29,31) + Mant(32,27) (clashes on NW A-tile T+21) -> finds a 0-clash alternative!
+    const clashPreset = COLOSSEUM_SPAWN_PRESETS.find((p) => p.id === 'ds_w10_jav_mant')!;
+    const clashReport = solveColosseumScenario(clashPreset.scenario);
+    expect(clashReport.solutions[0]?.clashCount).toBe(0);
+    expect(clashReport.solutions.some((p) => p.id === 'nw_a' && p.clashCount > 0)).toBe(true);
+
+    // 3. Global arena config was restored identically
+    expect(getArenaConfig()).toEqual(beforeArena);
+    expect(getArenaAllowUnboundedFallback()).toBe(beforeFallback);
   });
 });

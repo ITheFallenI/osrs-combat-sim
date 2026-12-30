@@ -34,6 +34,10 @@ contextBridge.exposeInMainWorld('runeliteDesktop', {
   getInitialRuneliteImport: () => ipcRenderer.invoke('rl:profile:getInitial'),
   getRuneliteInventorySetups: () => ipcRenderer.invoke('rl:profile:getInventorySetups'),
 
+  // Durable disk-backed keybind persistence across origins, restarts, and updates
+  loadSavedKeybindsSync: () => ipcRenderer.sendSync('rl:keybinds:loadSync'),
+  saveKeybinds: (patch) => ipcRenderer.invoke('rl:keybinds:save', patch),
+
   // Automatic updates (GitHub Releases portable .exe self-updater)
   getUpdateState: () => ipcRenderer.invoke('rl:update:getState'),
   checkForUpdates: () => ipcRenderer.invoke('rl:update:check'),

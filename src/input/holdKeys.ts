@@ -4,7 +4,7 @@
  * only Adjust layout's default.
  */
 import { useSyncExternalStore } from 'react';
-import { KEYBINDS_UPDATED_EVENT, loadUnifiedKeybindStore } from '../hooks/keybindStore';
+import { ensureCrossWindowKeybindSync, KEYBINDS_UPDATED_EVENT, loadUnifiedKeybindStore } from '../hooks/keybindStore';
 import { matchesKeyboardKey } from '../util/hotkey';
 import { isSyntheticInput } from './inputProvenance';
 import { getModifiers, isEditableTarget, isKeyHeld, subscribeHeldKeys, subscribeModifiers } from './keyState';
@@ -21,6 +21,7 @@ function getBoundKeys() {
   if (boundKeys) return boundKeys;
   if (!watchingStore && typeof window !== 'undefined') {
     watchingStore = true;
+    ensureCrossWindowKeybindSync();
     window.addEventListener(KEYBINDS_UPDATED_EVENT, () => {
       boundKeys = null;
       publish();

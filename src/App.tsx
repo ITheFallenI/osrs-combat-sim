@@ -50,7 +50,8 @@ import {
   RuneliteSettingsPanel,
 } from './components/RuneLiteShell/RuneLitePanels';
 import { RuneLiteShell } from './components/RuneLiteShell/RuneLiteShell';
-import { ScenarioBuilderModal } from './components/ScenarioBuilder/ScenarioBuilderModal';
+import { SolveReplayCue, type WatchSolve } from './components/ScenarioBuilder/ColosseumSolverPanel';
+import { ScenarioBuilderModal, type ScenarioSideTab } from './components/ScenarioBuilder/ScenarioBuilderModal';
 import { ScenarioSidebarPanel } from './components/ScenarioBuilder/ScenarioSidebarPanel';
 import { SettingsSidebar } from './components/SettingsSidebar';
 import { closeDrawerForNavigation, searchLayoutOf } from './components/SidebarSearch';
@@ -121,6 +122,7 @@ import { useAudioManager, useEventAudioScope } from './hooks/useAudioManager';
 import { useAutoOverlayScales } from './hooks/useAutoOverlayScale';
 import { useBossHealthBarSettings } from './hooks/useBossHealthBarSettings';
 import { useCacheBootstrap } from './hooks/useCacheBootstrap';
+import { hasSavedUserKeybinds } from './hooks/keybindStore';
 import { useDevicePixelRatio } from './hooks/useDevicePixelRatio';
 import { useEncounterEquipment } from './hooks/useEncounterEquipment';
 import { type EncounterManagerBindings, tutorialSetup, useEncounterManager } from './hooks/useEncounterManager';
@@ -171,10 +173,10 @@ import { getLobbyEffectDefaults } from './render/scene/lobbyEffectConfig';
 import { capturePanelLayout } from './replay/capturePanelLayout';
 import { projectReplayOverlays, projectReplayPresentation } from './replay/replayCapture';
 import { normalizeReplayPluginSettings } from './replay/replayPluginSettings';
-import { preloadUiAssets } from './services/AssetPreloader';
 import { applyRuneliteProfile, DEFAULT_RUNELITE_IMPORT_SELECTION } from './runelite/applyRuneliteProfile';
 import type { ParsedRuneliteProfile, RuneliteImportSelection, RuneliteSidebarTabId } from './runelite/types';
 import { useRuneliteShellSettings } from './runelite/useRuneliteShellSettings';
+import { type ColosseumSolvePlan, recordSolve } from './scenario/colosseumSimulation';
 import {
   COLOSSEUM_CUSTOM_SCENARIO_KEY,
   type CustomScenarioConfig,
@@ -187,6 +189,7 @@ import {
   serializeCustomScenario,
   snapshotScenarioFromSimulation,
 } from './scenario/customScenario';
+import { preloadUiAssets } from './services/AssetPreloader';
 import { KEYBOARD_SHORTCUTS_REFERENCE_ID } from './settingsSearch/ids';
 import { TrainingPointer } from './training/components/TrainingPointer';
 import { TrainingStrip } from './training/components/TrainingStrip';
@@ -195,16 +198,16 @@ import { HOME, WAVE_CUE_TILES } from './training/content/yama/learnerPath';
 import { getTutorialById } from './tutorial/content';
 import { hasOpenedTutorialPicker, markTutorialPickerOpened } from './tutorial/persistence';
 import { tutorialCompletionOwnership, useTutorialDirector } from './tutorial/runtime/useTutorialDirector';
-import { DEFAULT_PLAYER_CONFIG, type PlayerConfig } from './types/player';
 import { cloneCombatSupplies, type EncounterLoadout, withBlowpipeDart } from './types/encounterLoadout';
+import { DEFAULT_PLAYER_CONFIG, type PlayerConfig } from './types/player';
 import type { SetupContextControls } from './types/setupContext';
 import { type MechanicsConfig, PrayerType } from './types/simulation';
 import type { TileGridStyle } from './types/tileGrid';
 import { DEFAULT_TILE_MARKER_WIDTH } from './types/tileMarkers';
 import { vardorvisDisplayEdits } from './types/vardorvisAdditions';
 import { detectGpuStatus } from './util/gpuDetection';
-import { cloneEquipment, cloneInventory } from './util/loadoutUtils';
 import { log } from './util/Logger';
+import { cloneEquipment, cloneInventory } from './util/loadoutUtils';
 import { frameOrigin, sidebarOverlap } from './util/viewportLayout';
 
 const cacheManagerSingleton = new CacheManager();
@@ -504,7 +507,12 @@ function AppShell({ devHarness, runeliteShell }: { devHarness?: DevHarnessBoot; 
   // Context attributes cannot change on an existing canvas; apply preference edits after reload.
   const [antialias] = useState(() => resolveAntialias(settings.antiAliasing, gpuStatus.status));
   // No viewport at all in the harness; see GridProps.rendererType.
-  const effectiveRendererType = harnessMode ? ('none' as const) : rendererType;
+  const [solvePreview, setSolvePreview] = useState<{
+    plan: ColosseumSolvePlan;
+    scene: number;
+    pending?: { recording: ReturnType<typeof recordSolve>; startFrame: number };
+  } | null>(null);
+  const effectiveRendererType = harnessMode ? ('none' as const) : solvePreview ? 'webgl' : rendererType;
   // The 3D view's last reported status (RenderViewport3D's onRenderStatusChange, through Grid). A
   // mounted 3D view publishes its own status on mount and re-emits on every remount, so leaving
   // WebGL drops whatever the old view last said rather than carrying it to the next one.
@@ -554,6 +562,7 @@ function AppShell({ devHarness, runeliteShell }: { devHarness?: DevHarnessBoot; 
   const [runeliteSettingsSubTab, setRuneliteSettingsSubTab] = useState<'runelite' | 'simulator'>('runelite');
   const [runeliteSettingsSubTabKey, setRuneliteSettingsSubTabKey] = useState(0);
   const [scenarioBuilderOpen, setScenarioBuilderOpen] = useState(false);
+  const [scenarioBuilderInitialTab, setScenarioBuilderInitialTab] = useState<ScenarioSideTab>('inspector');
   const [escapeMenuOpen, setEscapeMenuOpen] = useState(false);
   const [scenarioDraft, setScenarioDraft] = useState<CustomScenarioConfig>(() => createDefaultScenario('colosseum'));
   const [savedScenarios, setSavedScenarios] = useState<SavedScenarioEntry[]>(loadSavedScenarios);
@@ -1369,6 +1378,7 @@ function AppShell({ devHarness, runeliteShell }: { devHarness?: DevHarnessBoot; 
     shortcutsModalOpen ||
     creditsModalOpen ||
     scenarioBuilderOpen ||
+    !!solvePreview?.pending ||
     escapeMenuOpen ||
     modifiersPicker !== null ||
     selectedLobbyEncounter !== null;
@@ -2573,6 +2583,11 @@ function AppShell({ devHarness, runeliteShell }: { devHarness?: DevHarnessBoot; 
       ui: {
         setSettingsOpen: setControlsVisible,
         setPluginsOpen: setPluginsVisible,
+        openColosseumSolver: (scenario) => {
+          setScenarioDraft(scenario);
+          setScenarioBuilderInitialTab('solver');
+          setScenarioBuilderOpen(true);
+        },
         openEncounterPicker: (selection) => {
           setEncounterPickerSelection(selection ?? null);
           setEncounterPickerOpen(true);
@@ -3209,7 +3224,11 @@ function AppShell({ devHarness, runeliteShell }: { devHarness?: DevHarnessBoot; 
     initialSyncAttemptedRef.current = true;
     void window.runeliteDesktop.getInitialRuneliteImport().then((profile) => {
       if (profile) {
-        handleApplyRuneliteProfile(profile, DEFAULT_RUNELITE_IMPORT_SELECTION, false);
+        // Never overwrite keybinds the player already saved (in localStorage or Electron disk storage).
+        const initialSelection = hasSavedUserKeybinds()
+          ? { ...DEFAULT_RUNELITE_IMPORT_SELECTION, hotkeys: false }
+          : DEFAULT_RUNELITE_IMPORT_SELECTION;
+        handleApplyRuneliteProfile(profile, initialSelection, false);
         updateShellSettings({
           initialAutoSyncDone: true,
           lastImportedProfileName: profile.meta.name ?? 'RuneLite Profile',
@@ -3259,6 +3278,13 @@ function AppShell({ devHarness, runeliteShell }: { devHarness?: DevHarnessBoot; 
     notifyRunelite(`Copied live ${arena === 'inferno' ? 'Inferno' : 'Colosseum'} positions (${captured.placements.length} mobs).`);
   }, [canLoadCurrentFightIntoScenario, activeEncounterKind, simulationState, notifyRunelite]);
 
+  const handleOpenColosseumSolver = () => {
+    if (scenarioDraft.arena !== 'colosseum') setScenarioDraft(createDefaultScenario('colosseum'));
+    setEscapeMenuOpen(false);
+    setScenarioBuilderInitialTab('solver');
+    setScenarioBuilderOpen(true);
+  };
+
   const handleSaveScenario = useCallback((name: string, scenario: CustomScenarioConfig) => {
     setSavedScenarios((prev) => {
       const next: SavedScenarioEntry[] = [
@@ -3304,6 +3330,46 @@ function AppShell({ devHarness, runeliteShell }: { devHarness?: DevHarnessBoot; 
     },
     [tutorialMode, exitTutorialMode, enterEncounter, notifyRunelite],
   );
+
+  const handleWatchSolve: WatchSolve = (scenario, plan, startFrame) => {
+    try {
+      const recording = recordSolve(scenario, plan, getEncounterEquipment('sol_heredit'), liveOverlays);
+      setSolvePreview({ plan, scene: sceneLoadId + 1, pending: { recording, startFrame } });
+      setScenarioBuilderInitialTab('solver');
+      setScenarioBuilderOpen(false);
+      if (tutorialMode) exitTutorialMode();
+      enterEncounter('sol_heredit', undefined, {
+        mechanics: {
+          [COLOSSEUM_START_WAVE_KEY]: String(scenario.waveNumber ?? 11),
+          [COLOSSEUM_CUSTOM_SCENARIO_KEY]: serializeCustomScenario(scenario),
+        },
+      });
+    } catch (err) {
+      notifyRunelite(err instanceof Error ? err.message : 'Could not record the route.');
+    }
+  };
+
+  // Scene entry starts its own recorder. Load the solve after that handoff, keeping live
+  // ticks held until the replay takes over. Never attach a pending solve to another run.
+  useEffect(() => {
+    if (!solvePreview) return;
+    if (sceneLoadId !== solvePreview.scene || activeEncounterKind !== 'sol_heredit') {
+      setSolvePreview(null);
+    } else if (solvePreview.pending) {
+      if (sceneState.kind !== 'encounter') return;
+      replay.loadExternalReplay(solvePreview.pending.recording);
+      if (solvePreview.pending.startFrame) replay.controlProps.onSeek(solvePreview.pending.startFrame);
+      setSolvePreview({ plan: solvePreview.plan, scene: solvePreview.scene });
+    } else if (!replay.replayMode) setSolvePreview(null);
+  }, [
+    solvePreview,
+    sceneLoadId,
+    activeEncounterKind,
+    sceneState.kind,
+    replay.loadExternalReplay,
+    replay.controlProps.onSeek,
+    replay.replayMode,
+  ]);
 
   const handleExitCustomScenario = useCallback(() => {
     if (activeEncounterKind === 'sol_heredit') {
@@ -3489,10 +3555,14 @@ function AppShell({ devHarness, runeliteShell }: { devHarness?: DevHarnessBoot; 
             savedScenarios={savedScenarios}
             canLoadCurrentFight={canLoadCurrentFightIntoScenario}
             onChangeScenario={setScenarioDraft}
-            onOpenModal={() => setScenarioBuilderOpen(true)}
+            onOpenModal={() => {
+              setScenarioBuilderInitialTab('inspector');
+              setScenarioBuilderOpen(true);
+            }}
             onPlayScenario={handlePlayScenario}
             onExitCustomScenario={handleExitCustomScenario}
             onLoadCurrentFight={handleLoadCurrentFightIntoScenario}
+            onSolveWave={handleOpenColosseumSolver}
             onDeleteSaved={handleDeleteSavedScenario}
             liveColosseumModifiers={liveColosseumModifiers}
           />
@@ -3900,20 +3970,35 @@ function AppShell({ devHarness, runeliteShell }: { devHarness?: DevHarnessBoot; 
         />
 
         <CreditsModal isOpen={creditsModalOpen} onClose={() => setCreditsModalOpen(false)} />
+        {solvePreview && !solvePreview.pending && replay.replayMode && !scenarioBuilderOpen && (
+          <SolveReplayCue
+            plan={solvePreview.plan}
+            index={replay.controlProps.replayFrameIndex}
+            onBack={() => {
+              replay.controlProps.onExitReplay();
+              handleOpenColosseumSolver();
+            }}
+          />
+        )}
+        {(useRuneliteShell || harnessMode) && (
+          <ScenarioBuilderModal
+            open={scenarioBuilderOpen}
+            initialTab={scenarioBuilderInitialTab}
+            scenario={scenarioDraft}
+            onChange={setScenarioDraft}
+            onClose={() => setScenarioBuilderOpen(false)}
+            onPlay={handlePlayScenario}
+            onWatchSolve={handleWatchSolve}
+            onSaveScenario={handleSaveScenario}
+            canLoadCurrentFight={canLoadCurrentFightIntoScenario}
+            onLoadCurrentFight={handleLoadCurrentFightIntoScenario}
+            onNotify={(msg) => notifyRunelite(msg)}
+          />
+        )}
         {useRuneliteShell && (
           <>
-            <ScenarioBuilderModal
-              open={scenarioBuilderOpen}
-              scenario={scenarioDraft}
-              onChange={setScenarioDraft}
-              onClose={() => setScenarioBuilderOpen(false)}
-              onPlay={handlePlayScenario}
-              onSaveScenario={handleSaveScenario}
-              canLoadCurrentFight={canLoadCurrentFightIntoScenario}
-              onLoadCurrentFight={handleLoadCurrentFightIntoScenario}
-              onNotify={(msg) => notifyRunelite(msg)}
-            />
             <EscapeMenuModal
+              onOpenColosseumSolver={handleOpenColosseumSolver}
               open={escapeMenuOpen}
               isLobby={sceneState.kind !== 'encounter'}
               encounterName={encounterDescriptor?.displayName ?? activeEncounterKind}
@@ -3937,6 +4022,7 @@ function AppShell({ devHarness, runeliteShell }: { devHarness?: DevHarnessBoot; 
                 if (!shellSettings.scenarioBuilderPluginEnabled) {
                   updateShellSettings({ scenarioBuilderPluginEnabled: true });
                 }
+                setScenarioBuilderInitialTab('inspector');
                 setScenarioBuilderOpen(true);
               }}
               onOpenInventorySetups={() => {
@@ -4621,6 +4707,7 @@ function AppShell({ devHarness, runeliteShell }: { devHarness?: DevHarnessBoot; 
                             updateShellSettings({ scenarioBuilderPluginEnabled: true });
                           }
                           setRuneliteActiveTab('scenario');
+                          setScenarioBuilderInitialTab('inspector');
                           setScenarioBuilderOpen(true);
                         },
                       }

@@ -24,7 +24,7 @@ import { withProfile } from '../debug/renderProfiler';
 import { LOBBY_BOSS_NPCS, LOBBY_NPC_ENCOUNTERS } from '../encounters/lobby/metadata';
 import { type EncounterCameraConfig, encounterDefaultCamera } from '../encounters/presentationModules';
 import { loadUnifiedKeybindStore } from '../hooks/keybindStore';
-import { type CameraKeybindMap, DEFAULT_CAMERA_KEYBINDS } from '../hooks/useCameraKeybinds';
+import { useCameraKeybinds } from '../hooks/useCameraKeybinds';
 import { ESC_PRIORITY, useEscapeLayer } from '../hooks/useEscapeLayer';
 import type { GamePanelTab } from '../hooks/useGamePanelShortcuts';
 import {
@@ -2514,7 +2514,7 @@ export const Grid: React.FC<Partial<GridProps>> = (props) => {
   const getStartPositionPreparation = inputPresentation?.getStartPositionPreparation;
 
   const minimapRef = useRef<MinimapHandle>(null);
-  const [cameraKeybinds, setCameraKeybinds] = useState<CameraKeybindMap>(DEFAULT_CAMERA_KEYBINDS);
+  const { cameraKeybinds } = useCameraKeybinds();
 
   const previousEncounterKindRef = useRef(encounterKind);
   const openingCameraRef = useRef(defaultCamera);
@@ -3980,7 +3980,6 @@ export const Grid: React.FC<Partial<GridProps>> = (props) => {
                         antiDragCtrlToDrag={antiDragCtrlToDrag}
                         onUntagItem={onUntagItem}
                         onPickInventoryTagColor={handleOpenInvTagColorPicker}
-                        onCameraKeybindsChange={setCameraKeybinds}
                         weaponId={playerEquipment?.weapon}
                         specialAttackPercent={simulationState.specialAttack?.energy}
                         soulreaperStacks={soulreaperDisplayedStacks(

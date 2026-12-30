@@ -291,6 +291,28 @@ export const COLOSSEUM_SPAWN_PRESETS: readonly ColosseumSpawnPreset[] = [
 
   // ── Pillar Stacks & Off-Tick Drills (Instant Solve at NW Pillar, No Warband)
   {
+    id: 'stack_nw_mino_pull',
+    name: 'NW Pillar: Pull the Minotaur',
+    shortName: 'Pull the Minotaur',
+    category: 'pillar_stacks',
+    difficulty: 'Hard',
+    wave: 11,
+    summary: 'NW west face (23,42) - Minotaur over a Manticore, Shockwave and two Javelins',
+    tip: 'Step out past the north corner and draw the Minotaur west. Return behind the pillar before the stack follows.',
+    // User-supplied grid, brave-2026-12-29 (4).png. Positions are relative to the NW pillar.
+    scenario: fullWaveScenario({
+      waveNumber: 11,
+      playerTile: [23, 42],
+      placements: [
+        { id: 'pull_mino', kind: 'minotaur', x: 30, y: 45 },
+        { id: 'pull_shock', kind: 'shockwaveColossus', x: 27, y: 43 },
+        { id: 'pull_jav1', kind: 'javelinColossus', x: 27, y: 40 },
+        { id: 'pull_mant', kind: 'manticore', x: 30, y: 42, manticoreMode: 'uncharged' },
+        { id: 'pull_jav2', kind: 'javelinColossus', x: 33, y: 43 },
+      ],
+    }),
+  },
+  {
     id: 'stack_nw_mant_jav',
     name: 'NW Pillar Stack: Manticore + Javelin',
     shortName: 'Stack: Mant + Jav',

@@ -6,6 +6,8 @@ import { resolveEncounterEntry } from '../../encounters/modules';
 import { ALL_ENCOUNTER_KINDS, encounterRegistry } from '../../encounters/registry';
 import type { GamePanelTab } from '../../hooks/keybindStore';
 import { setMobileLayoutEditing } from '../../layout/mobileLayoutEdit';
+import { COLOSSEUM_SPAWN_PRESETS } from '../../scenario/colosseumPresets';
+import { createDefaultScenario } from '../../scenario/customScenario';
 import { encounterSearchEntries } from '../../settingsSearch/encounters';
 import { getTutorialById, TUTORIAL_REGISTRY } from '../../tutorial/content';
 import type { SimulationState } from '../../types/simulation';
@@ -256,6 +258,11 @@ export function createHarnessControls(
     victory: (_, signal) => showOutcome('victory', false, signal),
     settings: () => ui().setSettingsOpen(true),
     plugins: () => ui().setPluginsOpen(true),
+    'colosseum-solver': (id) => {
+      const preset = COLOSSEUM_SPAWN_PRESETS.find((p) => p.id === id);
+      if (id && !preset) throw new Error('Unknown Colosseum preset: ' + id);
+      ui().openColosseumSolver(preset?.scenario ?? createDefaultScenario('colosseum'));
+    },
     menu: () => pressLauncher('menu', 'menu'),
     practice: () => pressLauncher('practice', 'practice'),
     actions: () => pressLauncher('actions', 'actions'),

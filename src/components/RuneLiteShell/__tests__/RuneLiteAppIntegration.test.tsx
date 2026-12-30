@@ -1,12 +1,13 @@
 // @vitest-environment happy-dom
 
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from '../../../App';
 import type { useSimulationContext } from '../../../contexts/SimulationContext';
+import { __resetKeybindStoreForTest, loadUnifiedKeybindStore } from '../../../hooks/keybindStore';
 import { parseRawInventorySetupJson } from '../../../runelite/inventorySetups';
-import type { RuneliteInventorySetupEntry } from '../../../runelite/types';
+import type { RuneliteInventorySetupEntry, SavedDesktopKeybinds } from '../../../runelite/types';
 
 const simProbe = vi.hoisted(() => ({
   current: null as ReturnType<typeof useSimulationContext> | null,
@@ -112,8 +113,17 @@ const SARA_SETUP: RuneliteInventorySetupEntry = (() => {
   return { ...res.entry, id: 'rl_sara', source: 'runelite' };
 })();
 
-function installMockRuneliteDesktop() {
+function installMockRuneliteDesktop(options?: {
+  diskKeybinds?: SavedDesktopKeybinds | null;
+  initialProfile?: unknown;
+}) {
+  let savedDisk: SavedDesktopKeybinds | null = options?.diskKeybinds ?? null;
   const close = vi.fn().mockResolvedValue(undefined);
+  const saveKeybinds = vi.fn(async (patch: SavedDesktopKeybinds) => {
+    savedDisk = { ...(savedDisk ?? {}), ...patch };
+    return true;
+  });
+  const loadSavedKeybindsSync = vi.fn(() => savedDisk);
   (window as { runeliteDesktop?: unknown }).runeliteDesktop = {
     isElectron: true,
     minimize: vi.fn().mockResolvedValue(undefined),
@@ -136,13 +146,15 @@ function installMockRuneliteDesktop() {
     listRuneliteProfiles: vi.fn().mockResolvedValue({ dir: '', profiles: [] }),
     readRuneliteProfile: vi.fn().mockResolvedValue(null),
     pickRuneliteProfileFile: vi.fn().mockResolvedValue(null),
-    getInitialRuneliteImport: vi.fn().mockResolvedValue(null),
+    getInitialRuneliteImport: vi.fn().mockResolvedValue(options?.initialProfile ?? null),
     getRuneliteInventorySetups: vi.fn().mockResolvedValue({
       profileName: 'Imported Profile',
       setups: [SARA_SETUP],
     }),
+    loadSavedKeybindsSync,
+    saveKeybinds,
   };
-  return { close };
+  return { close, saveKeybinds, loadSavedKeybindsSync, getSavedDisk: () => savedDisk };
 }
 
 describe('RuneLite App end-to-end integration (Lobby, Scenario Builder, Inventory Setups, Escape Menu)', () => {
@@ -156,8 +168,39 @@ describe('RuneLite App end-to-end integration (Lobby, Scenario Builder, Inventor
   afterEach(() => {
     cleanup();
     delete (window as { runeliteDesktop?: unknown }).runeliteDesktop;
+    __resetKeybindStoreForTest();
     localStorage.clear();
     window.history.replaceState(null, '', '/');
+  });
+
+  it('opens the built-in solver, steps the recorded pull in both directions and returns to the selected plan', {
+    timeout: 15000,
+  }, async () => {
+    installMockRuneliteDesktop();
+    render(<App runeliteShell />);
+    await waitFor(() => expect(simProbe.current?.engine?.getEncounterKind()).toBe('lobby'));
+    fireEvent.keyDown(window, { key: 'Escape' });
+    fireEvent.click(await screen.findByRole('button', { name: 'Colosseum Solver' }));
+    fireEvent.click(screen.getByRole('tab', { name: /Presets/ }));
+    fireEvent.click(screen.getByText('Pull the Minotaur'));
+    fireEvent.click(screen.getByRole('tab', { name: 'Solver' }));
+    await screen.findByText(/^Pull Minotaur · align/, {}, { timeout: 10000 });
+    fireEvent.click(screen.getByRole('button', { name: /Pull Minotaur/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Next plan tick' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Watch in 3D from T+1' }));
+    const back = await screen.findByRole('button', { name: 'Back to solver' });
+    expect(simProbe.current?.replayControls).toMatchObject({ replayFrameIndex: 2, isPlaying: false, totalFrames: 29 });
+    const before = simProbe.current?.simulationState.playerPosition;
+    expect(before).toEqual([23, 40]);
+    act(() => simProbe.current?.replayControls?.onStepForward());
+    expect(simProbe.current?.simulationState.playerPosition).toEqual([25, 40]);
+    act(() => simProbe.current?.replayControls?.onStepBack());
+    expect(simProbe.current?.simulationState.playerPosition).toEqual(before);
+    act(() => simProbe.current?.replayControls?.onJumpToEnd());
+    expect(simProbe.current?.simulationState.npcs.find((n) => n.id.includes('minotaur'))?.position).toEqual([23, 44]);
+    fireEvent.click(back);
+    expect(screen.getByRole('button', { name: /Pull Minotaur/, pressed: true })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Watch in 3D from T+1' })).toBeTruthy();
   });
 
   it('launches custom Inferno from Lobby without duplicate-pillar crash, returns to Lobby via Escape, then enters normal Inferno cleanly', async () => {
@@ -333,5 +376,98 @@ describe('RuneLite App end-to-end integration (Lobby, Scenario Builder, Inventor
       expect(simProbe.current?.engine?.getState().mechanicsConfig.infinitePrayer).toBe(true);
       expect(simProbe.current?.engine?.getState().mechanicsConfig.alwaysHitOffPrayer).toBe(false);
     });
+  });
+
+  it('persists custom keybinds permanently across boss instances and restores them after localStorage clear without auto-sync clobbering them', async () => {
+    const desktop = installMockRuneliteDesktop();
+    const first = render(<App runeliteShell />);
+
+    await waitFor(() => {
+      expect(simProbe.current?.engine?.getEncounterKind()).toBe('lobby');
+    });
+
+    // Open Inventory Setups & Hotkeys -> Hotkeys tab and rebind Inventory & Prayer
+    fireEvent.click(screen.getByRole('button', { name: 'Inventory Setups & Hotkeys' }));
+    await waitFor(() => {
+      expect(screen.getByText('Sara')).toBeTruthy();
+    });
+    fireEvent.click(screen.getByRole('tab', { name: 'Hotkeys' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Rebind Panel: Inventory' }));
+    fireEvent.keyDown(screen.getByRole('button', { name: 'Record shortcut' }), { key: '1' });
+    fireEvent.click(screen.getByRole('button', { name: 'Rebind Panel: Prayer' }));
+    fireEvent.keyDown(screen.getByRole('button', { name: 'Record shortcut' }), { key: '2' });
+
+    expect(loadUnifiedKeybindStore().gamePanel).toMatchObject({ inventory: '1', prayer: '2' });
+    expect(desktop.getSavedDisk()?.unified?.gamePanel).toMatchObject({ inventory: '1', prayer: '2' });
+
+    // Switch across multiple boss instances (Fortis Colosseum -> The Inferno -> Yama)
+    fireEvent.click(screen.getByRole('button', { name: 'Boss Encounters' }));
+    const startBoss = async (title: string, expectedKind: string) => {
+      const row = screen.getByTitle(title).closest('.rl-encounter-row');
+      expect(row).not.toBeNull();
+      fireEvent.click(row!.querySelector(`button[title="Start ${title}"]`)!);
+      await waitFor(() => {
+        expect(simProbe.current?.engine?.getEncounterKind()).toBe(expectedKind);
+      });
+      expect(loadUnifiedKeybindStore().gamePanel).toMatchObject({ inventory: '1', prayer: '2' });
+    };
+
+    await startBoss('Fortis Colosseum', 'sol_heredit');
+    await startBoss('The Inferno', 'inferno');
+    await startBoss('Yama - Phase 3', 'yama_p3');
+
+    // Simulate a fresh session/origin where localStorage was wiped, but Electron disk keybinds exist
+    // AND a conflicting RuneLite profile is present on startup: saved keybinds must survive intact!
+    const savedDisk = desktop.getSavedDisk();
+    first.unmount();
+    localStorage.clear();
+    __resetKeybindStoreForTest();
+    window.history.replaceState(null, '', '/');
+
+    installMockRuneliteDesktop({
+      diskKeybinds: savedDisk,
+      initialProfile: {
+        meta: { name: 'Conflicting RuneLite Profile' },
+        window: { pinnedPlugins: [] },
+        hotkeys: {
+          fkeyRemap: true,
+          fKeys: {
+            f3: { key: '9', ctrl: false, alt: false, shift: false, meta: false, display: '9', scimKey: '9' },
+            f5: { key: '8', ctrl: false, alt: false, shift: false, meta: false, display: '8', scimKey: '8' },
+          },
+        },
+        display: {},
+        plugins: {
+          tileIndicators: {},
+          antiDrag: {},
+          camera: {},
+          statusBars: {},
+          prayer: {},
+          metronome: {},
+          visualMetronome: {},
+          entityHider: {},
+          inventoryTags: {},
+          inventoryTagCount: 0,
+        },
+      },
+    });
+
+    render(<App runeliteShell />);
+    await waitFor(() => {
+      expect(simProbe.current?.engine?.getEncounterKind()).toBe('lobby');
+    });
+    // Wait a tick for initialAutoSync promise to resolve and verify it preserved saved keybinds.
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    expect(loadUnifiedKeybindStore().gamePanel).toMatchObject({ inventory: '1', prayer: '2' });
+    fireEvent.click(screen.getByRole('button', { name: 'Inventory Setups & Hotkeys' }));
+    await waitFor(() => {
+      expect(screen.getByText('Sara')).toBeTruthy();
+    });
+    fireEvent.click(screen.getByRole('tab', { name: 'Hotkeys' }));
+    expect(screen.getByRole('button', { name: 'Rebind Panel: Inventory' })).toHaveTextContent('1');
+    expect(screen.getByRole('button', { name: 'Rebind Panel: Prayer' })).toHaveTextContent('2');
   });
 });

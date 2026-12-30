@@ -5,6 +5,7 @@ import type { EncounterDescriptor, EncounterModifierSelection } from '../../core
 import type { ApplyBossHpPreset, DebugActionInfo, MechanicsToggleInfo } from '../../core/encounters/types';
 import type { SimulationEngine } from '../../core/SimulationEngine';
 import { encounterRegistry } from '../../encounters/registry';
+import { captureKeybind } from '../../input/keybindCapture';
 import { DEFAULT_RUNELITE_IMPORT_SELECTION } from '../../runelite/applyRuneliteProfile';
 import type {
   ElectronUpdateState,
@@ -494,21 +495,18 @@ function KeybindButton({
 
   useEffect(() => {
     if (!recording) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      e.preventDefault();
-      e.stopPropagation();
+    return captureKeybind((e) => {
       if (e.key === 'Escape' && !e.ctrlKey && !e.altKey && !e.shiftKey) {
         setRecording(false);
-        return;
+        return true;
       }
       const bind = keybindFromKeyboardEvent(e);
       if (bind) {
         onChange(bind);
         setRecording(false);
       }
-    };
-    window.addEventListener('keydown', onKeyDown, true);
-    return () => window.removeEventListener('keydown', onKeyDown, true);
+      return true;
+    });
   }, [recording, onChange]);
 
   return (

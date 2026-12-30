@@ -55,6 +55,7 @@ export interface DevHarnessSource {
   ui: {
     setSettingsOpen: (open: boolean) => void;
     setPluginsOpen: (open: boolean) => void;
+    openColosseumSolver: (scenario: import('../scenario/customScenario').CustomScenarioConfig) => void;
     /** The encounter picker (Explore in the lobby), on `selection` as choosing it in the quick search opens it. */
     openEncounterPicker: (selection?: EncounterSelection) => void;
     openQuickSearch: () => void;

@@ -18,7 +18,7 @@ export const PLUGIN_DESCRIPTIONS = {
   // The loaded encounter's plugins (data/encounterPlugins.ts).
   annoyanceMute: "Mutes Xarpus' wing flaps and hit sound, so his spit is easier to hear.",
   colosseumAdditions: "Marks the tiles under the Colosseum's pillars, and can hide them.",
-  colosseumHelper: 'Shows Colosseum reinforcement timers, Doom stacks and Sol Heredit grapple alerts.',
+  colosseumHelper: 'Shows Colosseum wave ticks, reinforcement timers, Doom stacks and mistakes.',
   infernoAdditions: "Marks the tiles under the Inferno's pillars, and can hide them.",
   leviathanAdditions: "Outlines the Leviathan's tornado and the area around its abyssal pathfinder.",
   tobMistakes: 'Shows overhead messages for Theatre of Blood mistakes like bounces, webs and tornado hits.',

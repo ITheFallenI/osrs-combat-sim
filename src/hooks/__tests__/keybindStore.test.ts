@@ -2,11 +2,14 @@
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_PLUGIN_KEYBINDS } from '../../data/pluginKeybinds';
-import { deleteSetting, loadSetting, saveSetting } from '../../util/storage';
+import { deleteSetting, loadSetting, saveSetting, setStorageNamespace } from '../../util/storage';
 import * as keybindStore from '../keybindStore';
 
 afterEach(() => {
   vi.restoreAllMocks();
+  setStorageNamespace('');
+  delete (window as { runeliteDesktop?: unknown }).runeliteDesktop;
+  keybindStore.__resetKeybindStoreForTest();
   deleteSetting(keybindStore.UNIFIED_KEYBINDS_KEY);
 });
 
@@ -597,6 +600,125 @@ describe('keybindStore', () => {
       expect(result.conflicts).toEqual([
         { binding: definition(adjustLayout), label: 'General: Adjust layout', value: 'Alt' },
       ]);
+    });
+  });
+
+  describe('permanent persistence, desktop disk mirror, and cross-window sync', () => {
+    it('hydrates saved keybinds from Electron disk storage when localStorage is empty', () => {
+      const saveKeybinds = vi.fn().mockResolvedValue(true);
+      (window as { runeliteDesktop?: unknown }).runeliteDesktop = {
+        isElectron: true,
+        platform: 'win32',
+        loadSavedKeybindsSync: vi.fn(() => ({
+          unified: {
+            gamePanel: { inventory: '1', prayer: '2', spellbook: '3' },
+            camera: { orbitRotateLeft: 'ArrowLeft' },
+          },
+        })),
+        saveKeybinds,
+      };
+
+      const store = keybindStore.loadUnifiedKeybindStore();
+      expect(store.gamePanel).toMatchObject({ inventory: '1', prayer: '2', spellbook: '3' });
+      expect(store.camera.orbitRotateLeft).toBe('ArrowLeft');
+      expect(loadSetting(keybindStore.UNIFIED_KEYBINDS_KEY)).toEqual(store);
+      expect(keybindStore.hasSavedUserKeybinds()).toBe(true);
+      expect(saveKeybinds).not.toHaveBeenCalled();
+    });
+
+    it('backfills Electron disk storage once when customized localStorage keybinds exist without a disk file', () => {
+      saveSetting(keybindStore.UNIFIED_KEYBINDS_KEY, {
+        gamePanel: { inventory: '1', prayer: '2' },
+      });
+      const saveKeybinds = vi.fn().mockResolvedValue(true);
+      (window as { runeliteDesktop?: unknown }).runeliteDesktop = {
+        isElectron: true,
+        platform: 'win32',
+        loadSavedKeybindsSync: vi.fn(() => null),
+        saveKeybinds,
+      };
+
+      const store = keybindStore.loadUnifiedKeybindStore();
+      expect(store.gamePanel.inventory).toBe('1');
+      expect(saveKeybinds).toHaveBeenCalledTimes(1);
+      expect(saveKeybinds).toHaveBeenCalledWith({ unified: store });
+    });
+
+    it('writes saved keybind changes to both localStorage and Electron disk storage', () => {
+      const saveKeybinds = vi.fn().mockResolvedValue(true);
+      (window as { runeliteDesktop?: unknown }).runeliteDesktop = {
+        isElectron: true,
+        platform: 'win32',
+        loadSavedKeybindsSync: vi.fn(() => null),
+        saveKeybinds,
+      };
+
+      const result = keybindStore.saveKeybindingChanges(
+        [
+          { target: { domain: 'gamePanel', action: 'inventory' }, value: '1' },
+          { target: { domain: 'gamePanel', action: 'prayer' }, value: '2' },
+        ],
+        true,
+      );
+      expect(result.saved).toBe(true);
+      expect(loadSetting(keybindStore.UNIFIED_KEYBINDS_KEY)).toEqual(result.store);
+      expect(saveKeybinds).toHaveBeenCalledWith({ unified: result.store });
+    });
+
+    it('never reads or writes Electron disk storage when storage is namespaced (UI harness)', () => {
+      setStorageNamespace('ui-harness:');
+      const loadSavedKeybindsSync = vi.fn(() => ({
+        unified: { gamePanel: { inventory: '9' } },
+      }));
+      const saveKeybinds = vi.fn().mockResolvedValue(true);
+      (window as { runeliteDesktop?: unknown }).runeliteDesktop = {
+        isElectron: true,
+        platform: 'win32',
+        loadSavedKeybindsSync,
+        saveKeybinds,
+      };
+
+      const loaded = keybindStore.loadUnifiedKeybindStore();
+      expect(loaded.gamePanel.inventory).toBe('F3');
+      keybindStore.saveKeybindingChanges([{ target: { domain: 'gamePanel', action: 'inventory' }, value: '1' }], true);
+      expect(loadSavedKeybindsSync).not.toHaveBeenCalled();
+      expect(saveKeybinds).not.toHaveBeenCalled();
+    });
+
+    it('keeps saved keybinds in memory even if localStorage.setItem fails', () => {
+      vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+        throw new Error('QuotaExceededError');
+      });
+
+      const result = keybindStore.saveKeybindingChanges(
+        [{ target: { domain: 'gamePanel', action: 'prayer' }, value: 'q' }],
+        true,
+      );
+      expect(result.saved).toBe(true);
+      expect(keybindStore.loadUnifiedKeybindStore().gamePanel.prayer).toBe('q');
+      expect(keybindStore.hasSavedUserKeybinds()).toBe(true);
+    });
+
+    it('reports hasSavedUserKeybinds false for untouched defaults and true once customized', () => {
+      keybindStore.loadUnifiedKeybindStore();
+      expect(keybindStore.hasSavedUserKeybinds()).toBe(false);
+
+      keybindStore.saveKeybindingChanges([{ target: { domain: 'gamePanel', action: 'prayer' }, value: 'q' }], true);
+      expect(keybindStore.hasSavedUserKeybinds()).toBe(true);
+    });
+
+    it('notifies listeners when another tab updates keybinds via storage event', () => {
+      keybindStore.ensureCrossWindowKeybindSync();
+      const listener = vi.fn();
+      window.addEventListener(keybindStore.KEYBINDS_UPDATED_EVENT, listener);
+      try {
+        saveSetting(keybindStore.UNIFIED_KEYBINDS_KEY, { gamePanel: { prayer: '2' } });
+        window.dispatchEvent(new StorageEvent('storage', { key: keybindStore.UNIFIED_KEYBINDS_KEY }));
+        expect(listener).toHaveBeenCalled();
+        expect(keybindStore.loadUnifiedKeybindStore().gamePanel.prayer).toBe('2');
+      } finally {
+        window.removeEventListener(keybindStore.KEYBINDS_UPDATED_EVENT, listener);
+      }
     });
   });
 });

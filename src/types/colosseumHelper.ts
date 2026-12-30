@@ -5,30 +5,39 @@ import { colosseumRunState } from '../encounters/colosseum/waves/snapshot';
 import type { SimulationState } from './simulation';
 
 /**
- * Fortis Colosseum Helper plugin, modeled after RuneLite Plugin Hub's `fortis-colosseum`
- * by LlemonDuck. Encounter-scoped to `sol_heredit` (Fortis Colosseum waves 1-12 + Sol Heredit).
+ * Sol Survivor / Fortis Colosseum Helper plugin, modeled after RuneLite Plugin Hub's
+ * `sol-survivor` by stefanws0 and `fortis-colosseum` by LlemonDuck. Encounter-scoped to
+ * `sol_heredit` (Fortis Colosseum waves 1-12 + Sol Heredit). Strictly RuneLite-legal HUD
+ * overlays only (no Sol Heredit grapple/equipment unequip alerts).
  */
 export interface ColosseumHelperOptions {
+  /** Show a live wave elapsed tick counter (`W6 14t`), matching Sol Survivor's wave tick counter. */
+  readonly showWaveTickCounter: boolean;
   /** Show a live countdown infobox until the wave's `T+66` gate reinforcements spawn. */
   readonly showReinforcementTimer: boolean;
   /** Display the reinforcement countdown in game ticks (`66t`) instead of seconds (`0:40`). */
   readonly reinforcementInTicks: boolean;
-  /** Show a Doom stack warning infobox while Doom stacks are above zero. */
+  /** Show a Doom stack counter infobox while Doom is active. */
   readonly showDoomCounter: boolean;
-  /** Show a prominent infobox alert when Sol Heredit demands an equipment grapple. */
-  readonly showSolGrappleAlert: boolean;
+  /** Show a retrospective off-prayer mistake count for the current Colosseum wave. */
+  readonly showMistakeCounter: boolean;
 }
 
 export const DEFAULT_COLOSSEUM_HELPER_OPTIONS: ColosseumHelperOptions = {
+  showWaveTickCounter: true,
   showReinforcementTimer: true,
   reinforcementInTicks: true,
   showDoomCounter: true,
-  showSolGrappleAlert: true,
+  showMistakeCounter: true,
 };
 
 export function parseColosseumHelperOptions(value: unknown): ColosseumHelperOptions {
   const source = typeof value === 'object' && value !== null ? (value as Record<string, unknown>) : {};
   return {
+    showWaveTickCounter:
+      typeof source.showWaveTickCounter === 'boolean'
+        ? source.showWaveTickCounter
+        : DEFAULT_COLOSSEUM_HELPER_OPTIONS.showWaveTickCounter,
     showReinforcementTimer:
       typeof source.showReinforcementTimer === 'boolean'
         ? source.showReinforcementTimer
@@ -41,16 +50,16 @@ export function parseColosseumHelperOptions(value: unknown): ColosseumHelperOpti
       typeof source.showDoomCounter === 'boolean'
         ? source.showDoomCounter
         : DEFAULT_COLOSSEUM_HELPER_OPTIONS.showDoomCounter,
-    showSolGrappleAlert:
-      typeof source.showSolGrappleAlert === 'boolean'
-        ? source.showSolGrappleAlert
-        : DEFAULT_COLOSSEUM_HELPER_OPTIONS.showSolGrappleAlert,
+    showMistakeCounter:
+      typeof source.showMistakeCounter === 'boolean'
+        ? source.showMistakeCounter
+        : DEFAULT_COLOSSEUM_HELPER_OPTIONS.showMistakeCounter,
   };
 }
 
 const DOOM_LIMIT_BY_TIER: Readonly<Record<number, number>> = { 1: 15, 2: 10, 3: 5 };
 
-/** Builds Fortis Colosseum helper infoboxes from live/replayed Colosseum state. */
+/** Builds RuneLite-legal Sol Survivor / Fortis Colosseum infoboxes from live/replayed Colosseum state. */
 export function selectColosseumHelperInfoboxes(
   state: SimulationState,
   options: ColosseumHelperOptions | null | undefined,
@@ -59,6 +68,19 @@ export function selectColosseumHelperInfoboxes(
   const sol = state.encounter.state;
   const run = colosseumRunState(sol);
   const boxes: InfoBoxData[] = [];
+
+  if (options.showWaveTickCounter && run.stage === 'wave' && run.waveStartTick !== null) {
+    const elapsed = Math.max(0, state.currentTick - run.waveStartTick);
+    const clock = formatTicksToClock(elapsed);
+    boxes.push({
+      id: 'colosseum-wave-ticks',
+      spriteUrl: '/assets/encounters/modifier-relentless.png',
+      text: `W${run.wave} ${elapsed}t`,
+      textColor: '#e8e8e8',
+      tooltipTitle: `Sol Survivor · Wave ${run.wave}`,
+      tooltipDetail: `Elapsed: ${elapsed} ticks (${clock})`,
+    });
+  }
 
   if (options.showReinforcementTimer && run.stage === 'wave' && run.reinforcementTick !== null) {
     const remaining = Math.max(0, run.reinforcementTick - state.currentTick);
@@ -93,17 +115,23 @@ export function selectColosseumHelperInfoboxes(
     });
   }
 
-  if (options.showSolGrappleAlert && sol.grapple) {
-    const ticksLeft = Math.max(0, sol.grapple.resolveTick - state.currentTick);
-    const slotLabel = sol.grapple.slot.replace(/^\w/, (c) => c.toUpperCase());
-    boxes.push({
-      id: 'colosseum-sol-grapple',
-      spriteUrl: '/assets/encounters/modifier-relentless.png',
-      text: `${slotLabel} ${ticksLeft}t`,
-      textColor: ticksLeft <= 2 ? '#ff5252' : '#ffd54f',
-      tooltipTitle: 'Sol Heredit Grapple',
-      tooltipDetail: `Unequip ${slotLabel} within ${ticksLeft} ticks ("${sol.grapple.taunt}")`,
-    });
+  if (options.showMistakeCounter && Array.isArray(state.damageHistory)) {
+    const waveFloor = run.stage === 'wave' && run.waveStartTick !== null ? run.waveStartTick : 0;
+    const mistakes = state.damageHistory.filter(
+      (entry) => entry.targetId === 'player' && entry.tick >= waveFloor && entry.prayedCorrectly === false,
+    );
+    if (mistakes.length > 0) {
+      const totalDmg = mistakes.reduce((sum, entry) => sum + entry.effectiveDamage, 0);
+      const last = mistakes[mistakes.length - 1]!;
+      boxes.push({
+        id: 'colosseum-mistakes',
+        spriteUrl: '/assets/encounters/modifier-blasphemy.png',
+        text: `${mistakes.length} miss`,
+        textColor: mistakes.length >= 3 ? '#ff5252' : '#ffb74d',
+        tooltipTitle: 'Sol Survivor · Mistakes',
+        tooltipDetail: `${mistakes.length} off-prayer hit${mistakes.length === 1 ? '' : 's'} (${totalDmg} dmg) · Last: ${last.source} (${last.effectiveDamage})`,
+      });
+    }
   }
 
   return boxes;

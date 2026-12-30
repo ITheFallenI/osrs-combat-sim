@@ -1754,7 +1754,7 @@ const PluginsPanelContent: React.FC<PluginsPanelProps> = ({
 
             {showColosseumHelper && (
               <PluginRow
-                label="Fortis Helper"
+                label="Sol Survivor"
                 pluginKey="colosseumHelper"
                 scope={ENCOUNTER_PLUGINS.colosseumHelper.label}
                 isOn={colosseumHelperEnabled}
@@ -1762,6 +1762,29 @@ const PluginsPanelContent: React.FC<PluginsPanelProps> = ({
                 expanded={expandedPlugins.colosseumHelper}
                 onToggleExpand={() => toggleExpand('colosseumHelper')}
               >
+                <SettingRow
+                  isModified={
+                    colosseumHelper.showWaveTickCounter !== DEFAULT_COLOSSEUM_HELPER_OPTIONS.showWaveTickCounter
+                  }
+                  onReset={() =>
+                    onColosseumHelperChange({
+                      ...colosseumHelper,
+                      showWaveTickCounter: DEFAULT_COLOSSEUM_HELPER_OPTIONS.showWaveTickCounter,
+                    })
+                  }
+                  searchId={pluginSearchId('colosseumHelper', 'Elapsed ticks')}
+                >
+                  <OsrsCheckbox
+                    label="Show elapsed wave ticks"
+                    checked={colosseumHelper.showWaveTickCounter}
+                    onChange={() =>
+                      onColosseumHelperChange({
+                        ...colosseumHelper,
+                        showWaveTickCounter: !colosseumHelper.showWaveTickCounter,
+                      })
+                    }
+                  />
+                </SettingRow>
                 <SettingRow
                   isModified={
                     colosseumHelper.showReinforcementTimer !== DEFAULT_COLOSSEUM_HELPER_OPTIONS.showReinforcementTimer
@@ -1831,23 +1854,23 @@ const PluginsPanelContent: React.FC<PluginsPanelProps> = ({
                 </SettingRow>
                 <SettingRow
                   isModified={
-                    colosseumHelper.showSolGrappleAlert !== DEFAULT_COLOSSEUM_HELPER_OPTIONS.showSolGrappleAlert
+                    colosseumHelper.showMistakeCounter !== DEFAULT_COLOSSEUM_HELPER_OPTIONS.showMistakeCounter
                   }
                   onReset={() =>
                     onColosseumHelperChange({
                       ...colosseumHelper,
-                      showSolGrappleAlert: DEFAULT_COLOSSEUM_HELPER_OPTIONS.showSolGrappleAlert,
+                      showMistakeCounter: DEFAULT_COLOSSEUM_HELPER_OPTIONS.showMistakeCounter,
                     })
                   }
-                  searchId={pluginSearchId('colosseumHelper', 'Sol grapple alert')}
+                  searchId={pluginSearchId('colosseumHelper', 'Mistake counter')}
                 >
                   <OsrsCheckbox
-                    label="Sol grapple alert"
-                    checked={colosseumHelper.showSolGrappleAlert}
+                    label="Off-prayer mistake counter"
+                    checked={colosseumHelper.showMistakeCounter}
                     onChange={() =>
                       onColosseumHelperChange({
                         ...colosseumHelper,
-                        showSolGrappleAlert: !colosseumHelper.showSolGrappleAlert,
+                        showMistakeCounter: !colosseumHelper.showMistakeCounter,
                       })
                     }
                   />

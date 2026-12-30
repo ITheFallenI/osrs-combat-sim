@@ -9,6 +9,8 @@ import {
   type ColosseumPresetCategory,
   type ColosseumSpawnPreset,
 } from '../../scenario/colosseumPresets';
+import { solverNpcLabels } from '../../scenario/colosseumSimulation';
+import { afterTarget } from '../../scenario/colosseumSolver';
 import {
   COLOSSEUM_SCENARIO_PALETTE,
   type CustomScenarioConfig,
@@ -32,6 +34,8 @@ import {
   scenarioNpcSize,
   serializeCustomScenario,
 } from '../../scenario/customScenario';
+import { ColosseumSolverPanel, type WatchSolve } from './ColosseumSolverPanel';
+import { useColosseumSolver } from './useColosseumSolver';
 import './ScenarioBuilderModal.css';
 
 type ToolSelection =
@@ -62,8 +66,12 @@ interface DragState {
   readonly valid: boolean;
 }
 
+export type ScenarioSideTab = 'inspector' | 'presets' | 'solver';
+
 export interface ScenarioBuilderModalProps {
   readonly open: boolean;
+  readonly onWatchSolve?: WatchSolve;
+  readonly initialTab?: ScenarioSideTab;
   readonly scenario: CustomScenarioConfig;
   readonly onChange: (next: CustomScenarioConfig) => void;
   readonly onClose: () => void;
@@ -162,6 +170,8 @@ function findAdjacentValidTile(
 
 export const ScenarioBuilderModal: React.FC<ScenarioBuilderModalProps> = ({
   open,
+  initialTab,
+  onWatchSolve,
   scenario,
   onChange,
   onClose,
@@ -185,13 +195,25 @@ export const ScenarioBuilderModal: React.FC<ScenarioBuilderModalProps> = ({
   const [redoStack, setRedoStack] = useState<readonly CustomScenarioConfig[]>([]);
   const [showLos, setShowLos] = useState(true);
   const [hoverTile, setHoverTile] = useState<readonly [number, number] | null>(null);
-  const [sideTab, setSideTab] = useState<'inspector' | 'presets'>('inspector');
+  const [sideTab, setSideTab] = useState<ScenarioSideTab>(initialTab ?? 'inspector');
   const [presetCategory, setPresetCategory] = useState<'all' | ColosseumPresetCategory>('all');
   const [activePresetId, setActivePresetId] = useState<string | null>(null);
+
   const [saveName, setSaveName] = useState('');
   const [importOpen, setImportOpen] = useState(false);
   const [importText, setImportText] = useState('');
   const svgRef = useRef<SVGSVGElement | null>(null);
+
+  useEffect(() => {
+    if (open && initialTab) {
+      setSideTab(scenario.arena === 'colosseum' ? initialTab : 'inspector');
+    }
+  }, [open, initialTab, scenario.arena]);
+
+  const solving = scenario.arena === 'colosseum' && sideTab === 'solver';
+  const solver = useColosseumSolver(scenario, open && solving);
+  const activeSolvePlan = solver.plan;
+  const solveFrame = solver.frame;
 
   const filteredPresets = useMemo(
     () =>
@@ -419,7 +441,7 @@ export const ScenarioBuilderModal: React.FC<ScenarioBuilderModalProps> = ({
 
   // Keyboard shortcuts while modal is open (arrow nudge, delete, cycle Manticore, duplicate, tool switch, undo/redo)
   useEffect(() => {
-    if (!open) return;
+    if (!open || solving) return;
     const onKeyDown = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
       if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT')) {
@@ -508,6 +530,7 @@ export const ScenarioBuilderModal: React.FC<ScenarioBuilderModalProps> = ({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [
     open,
+    solving,
     selection,
     scenario.placements,
     handleUndo,
@@ -524,6 +547,10 @@ export const ScenarioBuilderModal: React.FC<ScenarioBuilderModalProps> = ({
     if (!tile) return;
     const [tx, ty] = tile;
 
+    if (solving) {
+      solver.tryMove(tile);
+      return;
+    }
     if (tool.mode === 'eraser') {
       const hit = findPlacementAt(tx, ty);
       if (hit) removePlacement(hit.id);
@@ -679,6 +706,7 @@ export const ScenarioBuilderModal: React.FC<ScenarioBuilderModalProps> = ({
 
   const handleGridContextMenu = (event: React.MouseEvent<SVGSVGElement>) => {
     event.preventDefault();
+    if (solving) return;
     const tile = clientToTile(event.clientX, event.clientY);
     if (!tile) return;
     const [tx, ty] = tile;
@@ -695,17 +723,19 @@ export const ScenarioBuilderModal: React.FC<ScenarioBuilderModalProps> = ({
 
   // Live effective positions while dragging so LoS updates smoothly in real time!
   const effectivePlayerTile: readonly [number, number] =
-    dragState?.active && dragState.valid && dragState.target.kind === 'player'
+    solveFrame?.playerTile ??
+    (dragState?.active && dragState.valid && dragState.target.kind === 'player'
       ? [dragState.currentX, dragState.currentY]
-      : scenario.playerTile;
+      : scenario.playerTile);
 
   const effectivePlacements = useMemo(() => {
+    if (solveFrame) return solveFrame.npcs;
     if (!dragState?.active || dragState.target.kind !== 'npc') return scenario.placements;
     const draggedId = dragState.target.id;
     return scenario.placements.map((p) =>
       p.id === draggedId && dragState.valid ? { ...p, x: dragState.currentX, y: dragState.currentY } : p,
     );
-  }, [scenario.placements, dragState]);
+  }, [scenario.placements, dragState, solveFrame]);
 
   const floorCells = useMemo(() => {
     const [px, py] = effectivePlayerTile;
@@ -785,6 +815,15 @@ export const ScenarioBuilderModal: React.FC<ScenarioBuilderModalProps> = ({
       findPlacementAt(hoverTile[0], hoverTile[1]) !== undefined);
 
   const preview = (() => {
+    if (solving) {
+      if (!solver.editing || !hoverTile) return null;
+      return {
+        gx: (hoverTile[0] - spec.minX) * TILE_PX,
+        gy: (spec.maxY - hoverTile[1]) * TILE_PX,
+        pxSize: TILE_PX,
+        valid: isScenarioTileWalkable('colosseum', ...hoverTile),
+      };
+    }
     if (dragState?.active) {
       const size = dragState.target.kind === 'player' ? 1 : dragState.target.size;
       return {
@@ -810,19 +849,23 @@ export const ScenarioBuilderModal: React.FC<ScenarioBuilderModalProps> = ({
   const playerGx = (px - spec.minX) * TILE_PX;
   const playerGy = (spec.maxY - py) * TILE_PX;
 
-  const gridCursor = dragState?.active
-    ? 'grabbing'
-    : tool.mode === 'eraser'
-      ? 'not-allowed'
-      : hoverOverMovable
-        ? 'grab'
-        : tool.mode === 'move'
-          ? 'default'
-          : 'crosshair';
+  const gridCursor = solving
+    ? solver.editing
+      ? 'crosshair'
+      : 'default'
+    : dragState?.active
+      ? 'grabbing'
+      : tool.mode === 'eraser'
+        ? 'not-allowed'
+        : hoverOverMovable
+          ? 'grab'
+          : tool.mode === 'move'
+            ? 'default'
+            : 'crosshair';
 
   return (
     <div className="rl-scenario-overlay" role="dialog" aria-modal="true" aria-label="Scenario Builder">
-      <div className="rl-scenario-dialog">
+      <div className={solving ? 'rl-scenario-dialog rl-scenario-dialog--solving' : 'rl-scenario-dialog'}>
         {/* Header */}
         <div className="rl-scenario-head">
           <div className="rl-scenario-head__left">
@@ -854,42 +897,43 @@ export const ScenarioBuilderModal: React.FC<ScenarioBuilderModalProps> = ({
         </div>
 
         {/* Palette Strip (exact los.colosim.com workflow + Move/Select tool) */}
-        <div className="rl-scenario-palette">
-          <button
-            type="button"
-            className="rl-btn rl-btn--sm"
-            style={{ height: 54 }}
-            onClick={() => {
-              setSelection(null);
-              commitChange({ ...scenario, placements: [] });
-            }}
-            title="Clear all placed mobs"
-          >
-            Clear
-          </button>
-
-          <button
-            type="button"
-            className={`rl-palette-card${tool.mode === 'move' ? ' rl-palette-card--selected' : ''}`}
-            style={{ borderColor: '#dc8a00' }}
-            onClick={() => setTool({ mode: 'move' })}
-            title="Move / Select tool (V) — drag any mob or Player to reposition, or click to select & nudge with arrows"
-          >
-            <svg
-              width="20"
-              height="20"
-              viewBox="0 0 16 16"
-              fill="none"
-              stroke="#dc8a00"
-              strokeWidth="1.4"
-              aria-hidden="true"
+        {!solving && (
+          <div className="rl-scenario-palette">
+            <button
+              type="button"
+              className="rl-btn rl-btn--sm"
+              style={{ height: 54 }}
+              onClick={() => {
+                setSelection(null);
+                commitChange({ ...scenario, placements: [] });
+              }}
+              title="Clear all placed mobs"
             >
-              <path d="M8 2v12M2 8h12M8 2 6 4M8 2l2 2M8 14l-2-2M8 14l2-2M2 8l2-2M2 8l2 2M14 8l-2-2M14 8l-2 2" />
-            </svg>
-            <span className="rl-palette-card__label" style={{ color: '#f0b14b' }}>
-              Move
-            </span>
-          </button>
+              Clear
+            </button>
+
+            <button
+              type="button"
+              className={`rl-palette-card${tool.mode === 'move' ? ' rl-palette-card--selected' : ''}`}
+              style={{ borderColor: '#dc8a00' }}
+              onClick={() => setTool({ mode: 'move' })}
+              title="Move / Select tool (V) — drag any mob or Player to reposition, or click to select & nudge with arrows"
+            >
+              <svg
+                width="20"
+                height="20"
+                viewBox="0 0 16 16"
+                fill="none"
+                stroke="#dc8a00"
+                strokeWidth="1.4"
+                aria-hidden="true"
+              >
+                <path d="M8 2v12M2 8h12M8 2 6 4M8 2l2 2M8 14l-2-2M8 14l2-2M2 8l2-2M2 8l2 2M14 8l-2-2M14 8l-2 2" />
+              </svg>
+              <span className="rl-palette-card__label" style={{ color: '#f0b14b' }}>
+                Move
+              </span>
+            </button>
 
           <button
             type="button"
@@ -902,43 +946,44 @@ export const ScenarioBuilderModal: React.FC<ScenarioBuilderModalProps> = ({
             <span className="rl-palette-card__label">Player</span>
           </button>
 
-          {palette.map((entry) => {
-            const selected = tool.mode === 'npc' && tool.entry.paletteId === entry.paletteId;
-            return (
-              <button
-                key={entry.paletteId}
-                type="button"
-                className={`rl-palette-card${selected ? ' rl-palette-card--selected' : ''}`}
-                style={{ borderColor: entry.color }}
-                title={`${entry.label} (${entry.size}×${entry.size})`}
-                onClick={() => setTool({ mode: 'npc', entry })}
-              >
-                {entry.orbs && (
-                  <span className="rl-palette-orbs" aria-hidden="true">
-                    {entry.orbs.map((orb) => (
-                      <span key={`${entry.paletteId}_${orb}`} className={`rl-orb-dot rl-orb-dot--${orb}`} />
-                    ))}
+            {palette.map((entry) => {
+              const selected = tool.mode === 'npc' && tool.entry.paletteId === entry.paletteId;
+              return (
+                <button
+                  key={entry.paletteId}
+                  type="button"
+                  className={`rl-palette-card${selected ? ' rl-palette-card--selected' : ''}`}
+                  style={{ borderColor: entry.color }}
+                  title={`${entry.label} (${entry.size}×${entry.size})`}
+                  onClick={() => setTool({ mode: 'npc', entry })}
+                >
+                  {entry.orbs && (
+                    <span className="rl-palette-orbs" aria-hidden="true">
+                      {entry.orbs.map((orb) => (
+                        <span key={`${entry.paletteId}_${orb}`} className={`rl-orb-dot rl-orb-dot--${orb}`} />
+                      ))}
+                    </span>
+                  )}
+                  <img src={`/assets/scenario-npcs/${entry.kind}.png`} alt="" className="rl-palette-card__img" />
+                  <span className="rl-palette-card__label" style={{ color: entry.color }}>
+                    {entry.shortLabel}
                   </span>
-                )}
-                <img src={`/assets/scenario-npcs/${entry.kind}.png`} alt="" className="rl-palette-card__img" />
-                <span className="rl-palette-card__label" style={{ color: entry.color }}>
-                  {entry.shortLabel}
-                </span>
-              </button>
-            );
-          })}
+                </button>
+              );
+            })}
 
-          <button
-            type="button"
-            className={`rl-palette-card${tool.mode === 'eraser' ? ' rl-palette-card--selected' : ''}`}
-            style={{ borderColor: '#888' }}
-            onClick={() => setTool({ mode: 'eraser' })}
-            title="Erase tool (E) — or right-click any mob on the grid"
-          >
-            <span className="rl-palette-card__label">Erase</span>
-            <span className="rl-palette-card__size">R-Click</span>
-          </button>
-        </div>
+            <button
+              type="button"
+              className={`rl-palette-card${tool.mode === 'eraser' ? ' rl-palette-card--selected' : ''}`}
+              style={{ borderColor: '#888' }}
+              onClick={() => setTool({ mode: 'eraser' })}
+              title="Erase tool (E) — or right-click any mob on the grid"
+            >
+              <span className="rl-palette-card__label">Erase</span>
+              <span className="rl-palette-card__size">R-Click</span>
+            </button>
+          </div>
+        )}
 
         {/* Controls Strip */}
         <div className="rl-scenario-controls">
@@ -982,18 +1027,30 @@ export const ScenarioBuilderModal: React.FC<ScenarioBuilderModalProps> = ({
             Randomise Spawn
           </button>
           {scenario.arena === 'colosseum' && (
-            <button
-              type="button"
-              className={`rl-btn rl-btn--sm${sideTab === 'presets' ? ' rl-btn--primary' : ''}`}
-              onClick={() => setSideTab((tab) => (tab === 'presets' ? 'inspector' : 'presets'))}
-              title="Browse curated Fortis Colosseum hard-spawn presets (Double South, Wave 10-11, Pillar Stacks, Red Flag)"
-            >
-              Presets ({COLOSSEUM_SPAWN_PRESETS.length})
-            </button>
+            <>
+              <button
+                type="button"
+                className={`rl-btn rl-btn--sm${sideTab === 'presets' ? ' rl-btn--primary' : ''}`}
+                onClick={() => setSideTab((tab) => (tab === 'presets' ? 'inspector' : 'presets'))}
+                title="Browse curated Fortis Colosseum hard-spawn presets (Double South, Wave 10-11, Pillar Stacks, Red Flag)"
+              >
+                Presets ({COLOSSEUM_SPAWN_PRESETS.length})
+              </button>
+              <button
+                type="button"
+                className={`rl-btn rl-btn--sm${sideTab === 'solver' ? ' rl-btn--primary' : ''}`}
+                onClick={() => {
+                  setSideTab((tab) => (tab === 'solver' ? 'inspector' : 'solver'));
+                }}
+                title="Compare opening routes around all four pillars"
+              >
+                {solving ? 'Edit placement' : 'Auto-Solve'}
+              </button>
+            </>
           )}
           {canLoadCurrentFight && (
             <button type="button" className="rl-btn rl-btn--sm" onClick={onLoadCurrentFight}>
-              Load Live Fight
+              {solving ? 'Copy live positions' : 'Load Live Fight'}
             </button>
           )}
           <button type="button" className="rl-btn rl-btn--sm" onClick={handleCopyCode}>
@@ -1191,7 +1248,9 @@ export const ScenarioBuilderModal: React.FC<ScenarioBuilderModalProps> = ({
                   const gy = (spec.maxY - (p.y + size - 1)) * TILE_PX;
                   const pxSize = size * TILE_PX;
                   const inLos = placementLosMap.get(p.id) ?? false;
-                  const isSelected = selection?.kind === 'npc' && selection.id === p.id;
+                  const isSelected = solveFrame
+                    ? solveFrame.events.some((e) => e.actorId === p.id && e.kind === 'attack')
+                    : selection?.kind === 'npc' && selection.id === p.id;
                   const isDraggingThis =
                     dragState?.active && dragState.target.kind === 'npc' && dragState.target.id === p.id;
                   const imgPad = size === 1 ? 1 : 2;
@@ -1304,6 +1363,53 @@ export const ScenarioBuilderModal: React.FC<ScenarioBuilderModalProps> = ({
                   );
                 })}
 
+                {/* Selected route over the current tick, without stale spawn positions. */}
+                {sideTab === 'solver' && activeSolvePlan && (
+                  <g pointerEvents="none">
+                    {activeSolvePlan.pull && (
+                      <polyline
+                        fill="none"
+                        stroke="#cc4b00"
+                        strokeWidth="2.5"
+                        points={activeSolvePlan.frames
+                          .flatMap((f) => {
+                            const n = f.npcs.find((n) => n.id === activeSolvePlan.pull?.actorId);
+                            return n
+                              ? [`${(n.x - spec.minX + 0.5) * TILE_PX},${(spec.maxY - n.y + 0.5) * TILE_PX}`]
+                              : [];
+                          })
+                          .join(' ')}
+                      />
+                    )}
+                    {/* Player walk path */}
+                    {activeSolvePlan.playerPath.length > 1 && (
+                      <polyline
+                        fill="none"
+                        stroke="#00e5ff"
+                        strokeWidth="2.2"
+                        strokeDasharray="4 2"
+                        points={activeSolvePlan.playerPath
+                          .map(([tx, ty]) => `${(tx - spec.minX + 0.5) * TILE_PX},${(spec.maxY - ty + 0.5) * TILE_PX}`)
+                          .join(' ')}
+                      />
+                    )}
+                    {/* Numbered move waypoints */}
+                    {activeSolvePlan.waypoints.map((wp, idx) => {
+                      if (wp.tickOffset < solver.tick) return null;
+                      const cx = (wp.tile[0] - spec.minX + 0.5) * TILE_PX;
+                      const cy = (spec.maxY - wp.tile[1] + 0.5) * TILE_PX;
+                      return (
+                        <g key={`wp_${wp.tickOffset}_${wp.tile[0]}_${wp.tile[1]}`}>
+                          <circle cx={cx} cy={cy} r={6} fill="#0b2833" stroke="#00e5ff" strokeWidth="1.5" />
+                          <text x={cx} y={cy + 2.5} textAnchor="middle" fontSize="7.5" fontWeight="700" fill="#00e5ff">
+                            {idx + 1}
+                          </text>
+                        </g>
+                      );
+                    })}
+                  </g>
+                )}
+
                 {/* Placed Player Tile */}
                 <g pointerEvents="none">
                   <rect
@@ -1342,8 +1448,44 @@ export const ScenarioBuilderModal: React.FC<ScenarioBuilderModalProps> = ({
             </div>
             <span className="rl-grid-compass rl-grid-compass--south">South</span>
             <div className="rl-grid-hint">
-              Drag any mob or Player to move · Right-click to erase · Arrows to nudge · Ctrl+Z undo
+              {solving ? (
+                solver.editing ? (
+                  `Choose a tile for T+${solver.tick}. Later moves stay in place.`
+                ) : (
+                  `T+${solver.tick}  |  ${activeSolvePlan?.pull ? 'Cyan player path · Orange NPC true tile' : 'Cyan path and destinations'}  |  Gold marks attacks  |  ${losCount} in sight`
+                )
+              ) : (
+                <>Drag any mob or Player to move · Right-click to erase · Arrows to nudge · Ctrl+Z undo</>
+              )}
             </div>
+            {activeSolvePlan &&
+              solver.report &&
+              activeSolvePlan.reachable.length > 0 &&
+              afterTarget(solver.report, activeSolvePlan, activeSolvePlan.reachable[0]!.id) && (
+                <div className="rl-solver-followup">
+                  <select
+                    className="rl-scenario-select"
+                    aria-label="Solve remaining stack after a kill"
+                    value=""
+                    onChange={(e) => {
+                      const next = afterTarget(solver.report!, activeSolvePlan, e.target.value);
+                      if (!next) return;
+                      setActivePresetId(null);
+                      commitChange(next);
+                    }}
+                  >
+                    <option value="" disabled>
+                      Next stack after a kill...
+                    </option>
+                    {activeSolvePlan.reachable.map((n) => (
+                      <option key={n.id} value={n.id}>
+                        Remove {solverNpcLabels[n.kind]} ({n.x},{n.y})
+                      </option>
+                    ))}
+                  </select>
+                  <span>Uses end tiles and resets timers. Undo to go back.</span>
+                </div>
+              )}
           </div>
 
           {/* Right Inspector / Presets Side */}
@@ -1366,12 +1508,25 @@ export const ScenarioBuilderModal: React.FC<ScenarioBuilderModalProps> = ({
                   className={`rl-side-tab${sideTab === 'presets' ? ' rl-side-tab--active' : ''}`}
                   onClick={() => setSideTab('presets')}
                 >
-                  Hard Presets ({COLOSSEUM_SPAWN_PRESETS.length})
+                  Presets ({COLOSSEUM_SPAWN_PRESETS.length})
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={sideTab === 'solver'}
+                  className={`rl-side-tab${sideTab === 'solver' ? ' rl-side-tab--active' : ''}`}
+                  onClick={() => {
+                    setSideTab('solver');
+                  }}
+                >
+                  Solver
                 </button>
               </div>
             )}
 
-            {scenario.arena === 'colosseum' && sideTab === 'presets' ? (
+            {scenario.arena === 'colosseum' && sideTab === 'solver' ? (
+              <ColosseumSolverPanel scenario={scenario} solver={solver} onPresets={() => setSideTab('presets')} />
+            ) : scenario.arena === 'colosseum' && sideTab === 'presets' ? (
               <div className="rl-card rl-presets-card">
                 <div className="rl-card__title">Colosseum Hard Spawns</div>
                 <div className="rl-preset-filters">
@@ -1702,23 +1857,42 @@ export const ScenarioBuilderModal: React.FC<ScenarioBuilderModalProps> = ({
 
         {/* Footer */}
         <div className="rl-scenario-foot">
-          <div className="rl-scenario-save-row">
-            <input
-              type="text"
-              className="rl-search-input"
-              placeholder="Scenario name..."
-              value={saveName}
-              onChange={(e) => setSaveName(e.target.value)}
-            />
-            <button type="button" className="rl-btn rl-btn--sm" onClick={handleSave}>
-              Save Preset
-            </button>
-          </div>
+          {solving ? (
+            <>
+              <span className="rl-solver-note">
+                3D replaces the current run with a paused replay. Play starts manual practice.
+              </span>
+              {onWatchSolve && activeSolvePlan && solver.report && (
+                <button
+                  className="rl-btn rl-btn--primary rl-solver-watch"
+                  type="button"
+                  onClick={() =>
+                    onWatchSolve(solver.report!.scenario, activeSolvePlan, solver.tick ? solver.tick + 1 : 0)
+                  }
+                >
+                  Watch in 3D{solver.tick > 0 ? ' from T+' + solver.tick : ''}
+                </button>
+              )}
+            </>
+          ) : (
+            <div className="rl-scenario-save-row">
+              <input
+                type="text"
+                className="rl-search-input"
+                placeholder="Scenario name..."
+                value={saveName}
+                onChange={(e) => setSaveName(e.target.value)}
+              />
+              <button type="button" className="rl-btn rl-btn--sm" onClick={handleSave}>
+                Save Preset
+              </button>
+            </div>
+          )}
 
           <button
             type="button"
-            className="rl-btn rl-btn--primary rl-scenario-play-btn"
-            onClick={() => onPlay(scenario)}
+            className={solving ? 'rl-btn rl-scenario-play-btn' : 'rl-btn rl-btn--primary rl-scenario-play-btn'}
+            onClick={() => onPlay(solver.plan && solver.report ? solver.report.scenario : scenario)}
           >
             ▶ Play Scenario{countdownEnabled ? ' (3s Countdown)' : ''}
           </button>

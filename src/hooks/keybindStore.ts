@@ -6,7 +6,7 @@ import {
   type PluginKeybindMap,
 } from '../data/pluginKeybinds';
 import { formatHotkey, isBindableKey, isHoldableKey, normalizeHotkeyKey, parseHotkey } from '../util/hotkey';
-import { loadSetting, saveSetting } from '../util/storage';
+import { isStorageNamespaced, loadSetting, saveSetting } from '../util/storage';
 
 export type GamePanelTab = 'inventory' | 'combat' | 'skills' | 'spellbook' | 'prayer' | 'equipment' | 'settings';
 export type KeybindMap = Record<GamePanelTab, string>;
@@ -136,8 +136,95 @@ function normalizeStore(
   return store;
 }
 
-function persistStore(store: UnifiedKeybindStore): void {
-  saveSetting(UNIFIED_KEYBINDS_KEY, store);
+const hydratedDesktopBridges = new WeakSet<object>();
+let inMemoryFallbackStore: UnifiedKeybindStore | null = null;
+let crossWindowSyncInstalled = false;
+
+function cloneStore(store: UnifiedKeybindStore): UnifiedKeybindStore {
+  return {
+    gamePanel: { ...store.gamePanel },
+    camera: { ...store.camera },
+    plugins: { ...store.plugins },
+    ui: { ...store.ui },
+  };
+}
+
+function isDefaultKeybindStore(store: UnifiedKeybindStore): boolean {
+  return KEYBINDING_DEFINITIONS.every((binding) => getKeybindingValue(store, binding) === binding.defaultKey);
+}
+
+/**
+ * Subscribe to keybind changes written in other windows/tabs (e.g. popout windows or multiple
+ * instances on the same origin) so every instance stays synced without losing bindings.
+ */
+export function ensureCrossWindowKeybindSync(): void {
+  if (typeof window === 'undefined' || isStorageNamespaced() || crossWindowSyncInstalled) return;
+  crossWindowSyncInstalled = true;
+  window.addEventListener('storage', (event: StorageEvent) => {
+    if (isStorageNamespaced()) return;
+    if (event.key !== null && event.key !== UNIFIED_KEYBINDS_KEY) return;
+    inMemoryFallbackStore = null;
+    notifyKeybindsUpdated();
+  });
+}
+
+function hydrateDesktopKeybindsOnce(): void {
+  if (typeof window === 'undefined' || isStorageNamespaced()) return;
+  const desktop = window.runeliteDesktop;
+  if (!desktop || typeof desktop.loadSavedKeybindsSync !== 'function') return;
+  if (hydratedDesktopBridges.has(desktop)) return;
+  hydratedDesktopBridges.add(desktop);
+
+  try {
+    const saved = desktop.loadSavedKeybindsSync();
+    if (saved?.unified) {
+      const normalized = normalizeStore(saved.unified);
+      persistStore(normalized, { persistDesktop: false });
+      return;
+    }
+    const local = loadSetting<Partial<UnifiedKeybindStore>>(UNIFIED_KEYBINDS_KEY);
+    if (local) {
+      const normalized = normalizeStore(local);
+      if (!isDefaultKeybindStore(normalized)) {
+        void desktop.saveKeybinds?.({ unified: normalized });
+      }
+    }
+  } catch {
+    // Non-fatal: fall back to localStorage.
+  }
+}
+
+/**
+ * Whether the player already has persisted user keybinds (in Electron disk storage or customized
+ * in localStorage). Used so first-launch RuneLite profile auto-sync never overwrites saved keys.
+ */
+export function hasSavedUserKeybinds(): boolean {
+  if (typeof window !== 'undefined' && !isStorageNamespaced()) {
+    try {
+      const saved = window.runeliteDesktop?.loadSavedKeybindsSync?.();
+      if (saved?.unified || saved?.shell) return true;
+    } catch {
+      // Fall through to localStorage check.
+    }
+  }
+  const stored = loadSetting<Partial<UnifiedKeybindStore>>(UNIFIED_KEYBINDS_KEY);
+  if (!stored) return inMemoryFallbackStore !== null && !isDefaultKeybindStore(inMemoryFallbackStore);
+  return !isDefaultKeybindStore(normalizeStore(stored));
+}
+
+function persistStore(
+  store: UnifiedKeybindStore,
+  { persistDesktop = false }: { persistDesktop?: boolean } = {},
+): void {
+  const saved = saveSetting(UNIFIED_KEYBINDS_KEY, store);
+  inMemoryFallbackStore = saved ? null : cloneStore(store);
+  if (persistDesktop && typeof window !== 'undefined' && !isStorageNamespaced()) {
+    try {
+      void window.runeliteDesktop?.saveKeybinds?.({ unified: store });
+    } catch {
+      // Best-effort mirror to Electron userData disk file.
+    }
+  }
 }
 
 function notifyKeybindsUpdated(): void {
@@ -146,8 +233,20 @@ function notifyKeybindsUpdated(): void {
   }
 }
 
+/** Test seam: clears in-memory fallback state between isolated suites. */
+export function __resetKeybindStoreForTest(): void {
+  inMemoryFallbackStore = null;
+}
+
 export function loadUnifiedKeybindStore(): UnifiedKeybindStore {
+  hydrateDesktopKeybindsOnce();
   const unified = loadSetting<Partial<UnifiedKeybindStore>>(UNIFIED_KEYBINDS_KEY);
+  if (!unified && inMemoryFallbackStore) {
+    return cloneStore(inMemoryFallbackStore);
+  }
+  if (unified && inMemoryFallbackStore) {
+    inMemoryFallbackStore = null;
+  }
   const normalized = normalizeStore(unified);
   if (
     !unified ||
@@ -381,7 +480,7 @@ export function saveKeybindingChanges(
       moved.push({ binding: ADJUST_LAYOUT, value });
     }
   }
-  persistStore(store);
+  persistStore(store, { persistDesktop: true });
   notifyKeybindsUpdated();
   return { saved: true, store, conflicts: [], unbound: [...unboundById.values()], moved };
 }

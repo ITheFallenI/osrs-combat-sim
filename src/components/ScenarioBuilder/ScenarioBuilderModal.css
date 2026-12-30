@@ -397,8 +397,8 @@
   display: flex;
   flex-direction: column;
   gap: 3px;
-  padding: 5px 6px;
-  background: #222222;
+  padding: 3px 6px;
+  background: #272727;
   border: 1px solid #303030;
   border-radius: 2px;
 }
@@ -446,7 +446,7 @@
 }
 
 .rl-preset-row__summary {
-  font-size: 10px;
+  font-size: 11px;
   line-height: 1.3;
   color: #9f9f9f;
 }
@@ -618,4 +618,341 @@
   display: flex;
   gap: 6px;
   align-items: center;
+}
+
+/* Automatic Colosseum Wave Solver (opaque scrollers for crisp LCD AA) ----- */
+.rl-scenario-dialog--solving {
+  height: min(710px, 100%);
+  container-type: inline-size;
+}
+
+.rl-scenario-dialog--solving .rl-scenario-body {
+  align-items: stretch;
+  justify-content: flex-start;
+}
+
+.rl-scenario-dialog--solving .rl-grid-stage {
+  flex: 1;
+  min-width: 0;
+  justify-content: center;
+}
+
+.rl-scenario-dialog--solving .rl-grid-canvas-wrap {
+  max-width: 100%;
+  max-height: calc(100% - 55px);
+  aspect-ratio: 33 / 34;
+}
+
+.rl-scenario-dialog--solving .rl-grid-stage:has(.rl-solver-followup) .rl-grid-canvas-wrap {
+  max-height: calc(100% - 90px);
+}
+
+.rl-scenario-dialog--solving .rl-grid-svg {
+  width: 100%;
+  height: 100%;
+}
+
+.rl-scenario-dialog--solving .rl-scenario-side {
+  flex: 0 0 346px;
+  font-size: 11px;
+  line-height: 1.35;
+}
+
+.rl-solver-card {
+  flex: 1;
+  background: #1e1e1e;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.rl-solver-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.rl-solver-plans {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.rl-solver-plan-btn {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 3px 6px;
+  background: #272727;
+  border: 1px solid #303030;
+  border-radius: 2px;
+  text-align: left;
+  color: inherit;
+  font-family: inherit;
+  cursor: pointer;
+}
+
+.rl-solver-plan-btn:hover {
+  border-color: #555555;
+}
+
+.rl-solver-plan-btn--active {
+  background: #202c31;
+  border-color: #00b8d4;
+}
+
+.rl-solver-plan-btn__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+}
+
+.rl-solver-plan-btn__name {
+  font-size: 12px;
+  font-weight: 600;
+  color: #ededed;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.rl-solver-plan-btn__summary {
+  font-size: 10.5px;
+  color: #a5a5a5;
+}
+
+.rl-solver-badge {
+  font-size: 9px;
+  font-weight: 700;
+  padding: 1px 4px;
+  border-radius: 2px;
+  flex-shrink: 0;
+  text-transform: uppercase;
+}
+
+.rl-solver-badge--safespotted {
+  background: #1f3b26;
+  color: #6ce585;
+}
+
+.rl-solver-badge--clean_offtick {
+  background: #1b3640;
+  color: #64e8ff;
+}
+
+.rl-solver-badge--clash {
+  background: #441b1b;
+  color: #ff6b6b;
+}
+
+.rl-solver-timeline-title {
+  font-size: 10px;
+  font-weight: 600;
+  color: #c8c8c8;
+  flex-shrink: 0;
+}
+
+.rl-solver-timeline {
+  position: relative;
+  flex: 1 0 90px;
+  min-height: 90px;
+  max-height: 220px;
+  overflow-y: auto;
+  background: #1b1b1b;
+  border: 1px solid #2b2b2b;
+  border-radius: 2px;
+  padding: 3px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.rl-solver-row {
+  border: 1px solid transparent;
+  cursor: pointer;
+  font-family: inherit;
+  color: inherit;
+  text-align: left;
+  display: flex;
+  align-items: flex-start;
+  gap: 5px;
+  padding: 3px 4px;
+  background: #222222;
+  border-radius: 2px;
+  font-size: 11px;
+  line-height: 1.3;
+}
+
+.rl-solver-row--clash {
+  background: #361919;
+  border: 1px solid #7d2828;
+}
+
+.rl-solver-row__tick {
+  color: #f0b84c;
+  font-weight: 700;
+  width: 28px;
+  flex-shrink: 0;
+}
+
+.rl-solver-row__move {
+  color: #64e8ff;
+  font-weight: 600;
+}
+
+.rl-solver-row__clash {
+  color: #ff7c7c;
+  font-weight: 700;
+}
+
+.rl-solver-row__events {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+
+.rl-solver-row__actors {
+  color: #cccccc;
+}
+
+.rl-prayer-pill {
+  font-size: 9px;
+  font-weight: 700;
+  padding: 0 4px;
+  border-radius: 2px;
+}
+
+.rl-prayer-pill--range {
+  background: #1f3b26;
+  color: #6ce585;
+}
+
+.rl-prayer-pill--magic {
+  background: #1d2d4a;
+  color: #7cc4ff;
+}
+
+.rl-prayer-pill--melee {
+  background: #442121;
+  color: #ff8080;
+}
+
+.rl-prayer-pill--manticore_unknown {
+  background: #342048;
+  color: #dca6ff;
+}
+
+.rl-solver-row:hover,
+.rl-solver-row[aria-current="step"] {
+  border-color: #dc8a00;
+}
+
+.rl-solver-transport {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.rl-solver-transport input {
+  min-width: 0;
+  flex: 1;
+  accent-color: #dc8a00;
+  cursor: pointer;
+}
+
+.rl-solver-note {
+  font-size: 11px;
+  line-height: 1.35;
+  color: #bdbdbd;
+}
+
+.rl-solver-head strong,
+.rl-solver-timeline-title {
+  font-size: 12px;
+  color: #f2f2f2;
+}
+
+.rl-solver-coords {
+  font-weight: 600;
+  color: #64e8ff;
+}
+
+.rl-solver-card .rl-btn:disabled {
+  opacity: 1;
+  color: #848484;
+}
+
+.rl-solver-followup {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  color: #bdbdbd;
+  margin-top: 6px;
+}
+
+.rl-solver-plans .rl-scenario-select {
+  width: 100%;
+  min-height: 24px;
+}
+
+.rl-scenario-foot .rl-solver-note {
+  flex: 1 1 240px;
+}
+
+.rl-solver-watch {
+  min-height: 29px;
+}
+
+.rl-solve-cue {
+  position: fixed;
+  z-index: 9100;
+  left: calc(var(--rl-sidebar-left, 0px) + 12px);
+  top: calc(var(--rl-titlebar-h, 26px) + 12px);
+  max-width: min(330px, 90vw);
+  padding: 8px 10px;
+  background: #1e1e1e;
+  color: #eee;
+  font: 12px / 1.4 var(--rl-font);
+  border: 1px solid #555;
+  border-left: 3px solid #dc8a00;
+  border-radius: 2px;
+}
+
+.rl-solve-cue .rl-solver-row__events {
+  margin-top: 4px;
+}
+
+.rl-solve-cue .rl-btn {
+  white-space: nowrap;
+}
+
+@container (max-width: 660px) {
+  .rl-scenario-dialog--solving .rl-scenario-body {
+    flex-direction: column;
+  }
+
+  .rl-scenario-dialog--solving .rl-grid-stage {
+    flex: none;
+  }
+
+  .rl-scenario-dialog--solving .rl-grid-canvas-wrap {
+    width: min(95%, 340px);
+  }
+
+  .rl-scenario-dialog--solving .rl-scenario-side {
+    flex: none;
+    width: 100%;
+    overflow: visible;
+  }
+
+  .rl-scenario-head__left {
+    flex-wrap: wrap;
+  }
 }

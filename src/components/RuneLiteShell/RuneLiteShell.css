@@ -1257,8 +1257,8 @@ html.rl-shell-active .workspace-replay-host {
   background: #232323;
   border: 1px solid #3c3c3c;
   border-radius: 3px;
-  overflow: hidden;
-  box-shadow: 0 12px 36px rgba(0, 0, 0, 0.75);
+  max-height: 100%;
+  overflow-y: auto;
 }
 
 .rl-esc-head {

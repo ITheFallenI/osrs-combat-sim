@@ -11,7 +11,7 @@ export const ENCOUNTER_PLUGINS = {
   annoyanceMute: { encounters: ['xarpus'], label: 'Xarpus' },
   // Only the Colosseum's pillar LOCs (types/pillarAdditions.ts).
   colosseumAdditions: { encounters: ['sol_heredit'], label: 'Colosseum' },
-  // Colosseum wave reinforcement timer, Doom counter and Sol Heredit grapple alerts (types/colosseumHelper.ts).
+  // Colosseum wave tick counter, reinforcement timer and Doom counter (types/colosseumHelper.ts).
   colosseumHelper: { encounters: ['sol_heredit'], label: 'Colosseum' },
   // Only the Inferno's pillar LOCs (types/pillarAdditions.ts).
   infernoAdditions: { encounters: ['inferno'], label: 'Inferno' },

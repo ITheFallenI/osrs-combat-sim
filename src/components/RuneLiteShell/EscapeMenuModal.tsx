@@ -11,6 +11,7 @@ export interface EscapeMenuModalProps {
   readonly onRestart?: () => void;
   readonly onReturnToLobby: () => void;
   readonly onOpenEncounters: () => void;
+  readonly onOpenColosseumSolver?: () => void;
   readonly onOpenScenarioBuilder: () => void;
   readonly onOpenInventorySetups: () => void;
   readonly onOpenSettings: () => void;
@@ -28,6 +29,7 @@ export const EscapeMenuModal: React.FC<EscapeMenuModalProps> = ({
   onRestart,
   onReturnToLobby,
   onOpenEncounters,
+  onOpenColosseumSolver,
   onOpenScenarioBuilder,
   onOpenInventorySetups,
   onOpenSettings,
@@ -82,6 +84,12 @@ export const EscapeMenuModal: React.FC<EscapeMenuModalProps> = ({
           <button type="button" className="rl-btn rl-esc-btn" onClick={onOpenScenarioBuilder}>
             <span>Scenario Builder</span>
           </button>
+
+          {onOpenColosseumSolver && (
+            <button type="button" className="rl-btn rl-esc-btn" onClick={onOpenColosseumSolver}>
+              <span>Colosseum Solver</span>
+            </button>
+          )}
 
           <button type="button" className="rl-btn rl-esc-btn" onClick={onOpenInventorySetups}>
             <span>Inventory Setups</span>

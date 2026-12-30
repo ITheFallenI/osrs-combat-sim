@@ -27,6 +27,7 @@ export interface ScenarioSidebarPanelProps {
   readonly onPlayScenario: (scenario: CustomScenarioConfig) => void;
   readonly onExitCustomScenario: () => void;
   readonly onLoadCurrentFight: () => void;
+  readonly onSolveWave?: () => void;
   readonly onDeleteSaved: (id: string) => void;
   readonly liveColosseumModifiers?: {
     readonly modifiers: EncounterModifierSelection;
@@ -47,6 +48,7 @@ export const ScenarioSidebarPanel: React.FC<ScenarioSidebarPanelProps> = ({
   onPlayScenario,
   onExitCustomScenario,
   onLoadCurrentFight,
+  onSolveWave,
   onDeleteSaved,
   liveColosseumModifiers,
 }) => {
@@ -106,6 +108,18 @@ export const ScenarioSidebarPanel: React.FC<ScenarioSidebarPanelProps> = ({
           <button type="button" className="rl-btn rl-btn--primary rl-btn--full" onClick={onOpenModal}>
             Open Placement Grid
           </button>
+
+          {scenario.arena === 'colosseum' && onSolveWave && (
+            <button
+              type="button"
+              className="rl-btn rl-btn--full"
+              style={{ borderColor: '#00b8d4', color: '#64e8ff' }}
+              onClick={onSolveWave}
+              title="Compare routes for the current scenario"
+            >
+              Solve in 2D / 3D
+            </button>
+          )}
 
           <button
             type="button"

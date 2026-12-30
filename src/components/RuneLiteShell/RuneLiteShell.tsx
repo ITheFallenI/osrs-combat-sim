@@ -1,5 +1,6 @@
 import type React from 'react';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { isCapturingKeybind } from '../../input/keybindCapture';
 import type {
   ElectronUpdateState,
   ElectronWindowState,
@@ -226,6 +227,7 @@ export const RuneLiteShell: React.FC<RuneLiteShellProps> = ({
   // Global RuneLite hotkeys (default Ctrl+F11 sidebar toggle, Ctrl+F12 panel toggle)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      if (isCapturingKeybind()) return;
       const target = e.target as HTMLElement | null;
       if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT')) {
         return;

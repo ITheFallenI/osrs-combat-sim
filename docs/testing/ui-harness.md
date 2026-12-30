@@ -237,6 +237,7 @@ App knows nothing about this API: it fills a `DevHarnessSource` ref ([`devHarnes
 | `death`, `victory` | live | The [terminal fixture](#terminal-fixtures) (`showOutcome`), the same as `?outcome=`: deterministic, stopping at tick 12; `practice=1` applies. | Base `yama_p3` only; elsewhere it fails with the fixture's own error. Not with each other, nor with a surface that hides or replaces the ending: `replay`, `tour`, `title-card`, `countdown`. |
 | `hardware-warning` | boot | The probe reports a software renderer (`Google SwiftShader (ui-harness)`); its own dismiss button gives the strip. | |
 | `webgl2-gate` | boot | The probe reports no WebGL2, so the real `WebGL2Gate` replaces the app. | Opens alone; ready with no `window.uiHarness`. |
+| `colosseum-solver[:preset id]` | live | Scenario Builder opens its Solver tab, empty or with a built-in preset such as `ds_w10_jav_mant`. | The harness shows controls and the grid. WebGL stays off. |
 | `settings`, `plugins` | live | The drawers' own setters (the Menu item and the Plugins button). | |
 | `menu`, `practice`, `actions` | live | The top chrome's launcher, pressed. | One pane at a time. Desktop only (not with `mobile`). `actions` is not available in replay. |
 | `replay` | live | The Replay launcher, pressed (one tick is recorded first when there is none). | Not with `death`, `victory`, `mobile`. |

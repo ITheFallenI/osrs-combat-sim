@@ -135,10 +135,24 @@ describe('Consumable Cooldowns', () => {
   });
 });
 
-describe('Fortis Colosseum Helper', () => {
-  it('produces reinforcement timer, Doom counter, and Sol grapple infoboxes', () => {
+describe('Sol Survivor / Fortis Colosseum Helper', () => {
+  it('produces wave tick counter, reinforcement timer, Doom counter, and mistake count (never Sol grapple alerts)', () => {
     const state = {
       currentTick: 62,
+      damageHistory: [
+        {
+          tick: 12,
+          source: 'JavelinColossus',
+          targetId: 'player',
+          baseDamage: 32,
+          attackType: 'range',
+          activePrayer: null,
+          prayedCorrectly: false,
+          effectiveDamage: 32,
+          hpBefore: 99,
+          hpAfter: 67,
+        },
+      ],
       encounter: {
         kind: 'sol_heredit',
         state: {
@@ -173,9 +187,10 @@ describe('Fortis Colosseum Helper', () => {
 
     const boxes = selectColosseumHelperInfoboxes(state, DEFAULT_COLOSSEUM_HELPER_OPTIONS);
     expect(boxes.map((b) => [b.id, b.text, b.textColor])).toEqual([
+      ['colosseum-wave-ticks', 'W6 61t', '#e8e8e8'],
       ['colosseum-reinforcements', '5t', '#ff5252'],
       ['colosseum-doom-stacks', '4/5', '#ff5252'],
-      ['colosseum-sol-grapple', 'Gloves 2t', '#ff5252'],
+      ['colosseum-mistakes', '1 miss', '#ffb74d'],
     ]);
   });
 

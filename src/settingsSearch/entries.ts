@@ -743,29 +743,44 @@ const PLUGIN_ENTRIES: SearchEntry[] = [
     pillars: "the Colosseum's four pillars",
     keywords: ['colosseum', 'colosseum pillars', 'sol heredit', 'fortis'],
   }),
-  plugin('colosseumHelper', 'Fortis Helper', {
+  plugin('colosseumHelper', 'Sol Survivor', {
     ...IN_COLOSSEUM,
-    keywords: ['colosseum', 'fortis colosseum', 'reinforcements', 't66', 'doom', 'grapple', 'sol heredit', 'wave timer'],
+    keywords: [
+      'colosseum',
+      'fortis colosseum',
+      'sol survivor',
+      'reinforcements',
+      't66',
+      'doom',
+      'mistakes',
+      'wave timer',
+      'wave ticks',
+    ],
   }),
-  pluginOption('colosseumHelper', 'Fortis Helper', 'Reinforcement timer', {
+  pluginOption('colosseumHelper', 'Sol Survivor', 'Elapsed ticks', {
+    ...IN_COLOSSEUM,
+    description: 'Counts ticks elapsed since the current Colosseum wave started.',
+    keywords: ['sol survivor', 'elapsed', 'tick counter', 'timer'],
+  }),
+  pluginOption('colosseumHelper', 'Sol Survivor', 'Reinforcement timer', {
     ...IN_COLOSSEUM,
     description: 'Counts down to the wave gate reinforcements.',
     keywords: ['reinforcements', 't66', '66 ticks', 'wave timer'],
   }),
-  pluginOption('colosseumHelper', 'Fortis Helper', 'Show in ticks', {
+  pluginOption('colosseumHelper', 'Sol Survivor', 'Show in ticks', {
     ...IN_COLOSSEUM,
     description: 'Displays the reinforcement timer in ticks instead of seconds.',
     keywords: ['ticks', 'seconds', 'reinforcement timer'],
   }),
-  pluginOption('colosseumHelper', 'Fortis Helper', 'Doom stacks', {
+  pluginOption('colosseumHelper', 'Sol Survivor', 'Doom stacks', {
     ...IN_COLOSSEUM,
     description: 'Shows your current Doom stacks out of the death limit.',
     keywords: ['doom', 'stacks', 'modifier'],
   }),
-  pluginOption('colosseumHelper', 'Fortis Helper', 'Sol grapple alert', {
+  pluginOption('colosseumHelper', 'Sol Survivor', 'Mistake counter', {
     ...IN_COLOSSEUM,
-    description: 'Shows which equipment slot Sol Heredit demands during a grapple.',
-    keywords: ['grapple', 'unequip', 'sol heredit', 'taunt'],
+    description: 'Counts off-prayer hits taken during the current Colosseum wave.',
+    keywords: ['mistakes', 'off-prayer', 'missed flick', 'sol survivor'],
   }),
   ...pillarAdditionsEntries('infernoAdditions', 'Inferno Additions', {
     scope: IN_INFERNO,

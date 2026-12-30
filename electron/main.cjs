@@ -5,6 +5,7 @@ const https = require('node:https');
 const path = require('node:path');
 const { app, BrowserWindow, clipboard, dialog, ipcMain, protocol, screen, shell, utilityProcess } = require('electron');
 const { createAutoUpdater } = require('./autoUpdater.cjs');
+const { readKeybindsFile, writeKeybindsFile } = require('./keybindsStorage.cjs');
 const {
   getRuneliteDir,
   listRuneliteProfiles,
@@ -27,6 +28,7 @@ const ICON_CANDIDATES = [
 ];
 const ICON_PATH = ICON_CANDIDATES.find((p) => fs.existsSync(p)) ?? ICON_CANDIDATES[0];
 const STATE_FILE_NAME = 'runelite-window-state.json';
+const KEYBINDS_FILE_NAME = 'keybinds.json';
 const RUNTIME_SETUP_VERSION = 1;
 const RUNTIME_CACHE_ID = 2772;
 const RUNELITE_ITEM_ICON_BASE = 'https://static.runelite.net/cache/item/icon';
@@ -201,6 +203,10 @@ function stopActiveSetupWorker() {
 
 function getStateFilePath() {
   return path.join(app.getPath('userData'), STATE_FILE_NAME);
+}
+
+function getKeybindsFilePath() {
+  return path.join(app.getPath('userData'), KEYBINDS_FILE_NAME);
 }
 
 function loadSavedWindowState() {
@@ -669,6 +675,14 @@ function registerIpcHandlers() {
 
   ipcMain.handle('rl:profile:getInventorySetups', () => {
     return readActiveRuneliteInventorySetups();
+  });
+
+  ipcMain.on('rl:keybinds:loadSync', (event) => {
+    event.returnValue = readKeybindsFile(getKeybindsFilePath());
+  });
+
+  ipcMain.handle('rl:keybinds:save', (_event, patch) => {
+    return writeKeybindsFile(getKeybindsFilePath(), patch);
   });
 
   ipcMain.handle('rl:setup:getStatus', () => ({

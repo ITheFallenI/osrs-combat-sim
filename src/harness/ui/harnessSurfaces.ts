@@ -52,6 +52,11 @@ export const HARNESS_SURFACES = {
   // Drawers.
   settings: { kind: 'live', find: css('.controls-overlay.open') },
   plugins: { kind: 'live', find: css('.plugins-overlay.open') },
+  'colosseum-solver': {
+    kind: 'live',
+    find: css('.rl-solver-watch, .rl-solver-empty, .rl-solver-card [role="alert"]'),
+    arg: 'preset id',
+  },
 
   // The desktop top chrome: its launchers, pressed.
   menu: { kind: 'live', find: css('.launcher-pane[data-pane="menu"]'), conflicts: ['practice', 'actions', 'mobile'] },

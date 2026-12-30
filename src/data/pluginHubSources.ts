@@ -23,7 +23,10 @@ const TZHAAR_COLO_ADDITIONS: PluginHubSource = {
 export const PLUGIN_HUB_SOURCES: { readonly [K in PluginKey]?: readonly PluginHubSource[] } = {
   annoyanceMute: [{ name: 'Annoyance Mute', author: 'Brooklyn', slug: 'annoyance-mute' }],
   colosseumAdditions: [TZHAAR_COLO_ADDITIONS],
-  colosseumHelper: [{ name: 'Fortis Colosseum', author: 'LlemonDuck', slug: 'fortis-colosseum' }],
+  colosseumHelper: [
+    { name: 'Sol Survivor', author: 'stefanws0', slug: 'sol-survivor' },
+    { name: 'Fortis Colosseum', author: 'LlemonDuck', slug: 'fortis-colosseum' },
+  ],
   infernoAdditions: [TZHAAR_COLO_ADDITIONS],
   tobMistakes: [{ name: 'Tob Mistake Tracker', author: 'Questing Pet', slug: 'tob-mistake-tracker' }],
   tzhaarHpTracker: [{ name: 'Tzhaar/Colo Hp Tracker', author: 'Buchus, Supalosa and Bop', slug: 'tzhaar-hp-tracker' }],

@@ -1,7 +1,14 @@
-import { type KeybindingChange, saveKeybindingChanges } from '../hooks/keybindStore';
+import {
+  acceptsKeybindingKey,
+  type KeybindingChange,
+  type KeybindingTarget,
+  keybindingId,
+  saveKeybindingChanges,
+} from '../hooks/keybindStore';
 import type { PersistedSettings } from '../hooks/usePersistedSettings';
 import { DEFAULT_ENTITY_HIDER_OPTIONS, type EntityHiderOptions } from '../types/entityHider';
 import type { TileIndicatorConfig } from '../types/tileIndicators';
+import { normalizeHotkeyKey } from '../util/hotkey';
 import type {
   ParsedRuneliteProfile,
   RuneliteImportSelection,
@@ -126,17 +133,28 @@ export function applyRuneliteProfile(
     }
 
     const keyChanges: KeybindingChange[] = [];
+    const pushKeyChange = (target: KeybindingTarget, value: string | undefined) => {
+      if (!value || !acceptsKeybindingKey(target, value)) return;
+      const targetId = keybindingId(target);
+      const normalized = normalizeHotkeyKey(value);
+      for (let i = keyChanges.length - 1; i >= 0; i--) {
+        if (keybindingId(keyChanges[i].target) === targetId || normalizeHotkeyKey(keyChanges[i].value) === normalized) {
+          keyChanges.splice(i, 1);
+        }
+      }
+      keyChanges.push({ target, value });
+    };
     if (hk.dragHotkey?.scimKey) {
-      keyChanges.push({ target: { domain: 'ui', action: 'adjustLayout' }, value: hk.dragHotkey.scimKey });
+      pushKeyChange({ domain: 'ui', action: 'adjustLayout' }, hk.dragHotkey.scimKey);
     }
     if (hk.esc?.scimKey && !hk.esc.ctrl && !hk.esc.alt && !hk.esc.shift) {
-      keyChanges.push({ target: { domain: 'ui', action: 'closeOverlay' }, value: hk.esc.scimKey });
+      pushKeyChange({ domain: 'ui', action: 'closeOverlay' }, hk.esc.scimKey);
     }
     if (hk.keyRemappingEnabled !== false && hk.cameraRemap !== false) {
-      if (hk.cameraUp?.key) keyChanges.push({ target: { domain: 'camera', action: 'orbitTiltUp' }, value: hk.cameraUp.key });
-      if (hk.cameraDown?.key) keyChanges.push({ target: { domain: 'camera', action: 'orbitTiltDown' }, value: hk.cameraDown.key });
-      if (hk.cameraLeft?.key) keyChanges.push({ target: { domain: 'camera', action: 'orbitRotateLeft' }, value: hk.cameraLeft.key });
-      if (hk.cameraRight?.key) keyChanges.push({ target: { domain: 'camera', action: 'orbitRotateRight' }, value: hk.cameraRight.key });
+      if (hk.cameraUp?.key) pushKeyChange({ domain: 'camera', action: 'orbitTiltUp' }, hk.cameraUp.key);
+      if (hk.cameraDown?.key) pushKeyChange({ domain: 'camera', action: 'orbitTiltDown' }, hk.cameraDown.key);
+      if (hk.cameraLeft?.key) pushKeyChange({ domain: 'camera', action: 'orbitRotateLeft' }, hk.cameraLeft.key);
+      if (hk.cameraRight?.key) pushKeyChange({ domain: 'camera', action: 'orbitRotateRight' }, hk.cameraRight.key);
     }
     if (hk.fkeyRemap || selection.forceFkeyRemap) {
       // Standard OSRS F-key layout -> Scim.GG tabs
@@ -152,13 +170,15 @@ export function applyRuneliteProfile(
       for (const [fk, tab] of fMap) {
         const entry = hk.fKeys[fk];
         if (entry?.key && !entry.ctrl && !entry.alt && !entry.shift) {
-          keyChanges.push({ target: { domain: 'gamePanel', action: tab }, value: entry.key });
+          pushKeyChange({ domain: 'gamePanel', action: tab }, entry.key);
         }
       }
     }
     if (keyChanges.length > 0) {
-      saveKeybindingChanges(keyChanges, true);
-      applied.push(`${keyChanges.length} keybind(s)`);
+      const result = saveKeybindingChanges(keyChanges, true);
+      if (result.saved) {
+        applied.push(`${keyChanges.length} keybind(s)`);
+      }
     }
   }
 

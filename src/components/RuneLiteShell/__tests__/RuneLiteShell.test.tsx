@@ -3,6 +3,7 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { createRef } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { captureKeybind } from '../../../input/keybindCapture';
 import { DEFAULT_RUNELITE_SHELL_SETTINGS } from '../../../runelite/useRuneliteShellSettings';
 import { EscapeMenuModal } from '../EscapeMenuModal';
 import { RuneLiteShell } from '../RuneLiteShell';
@@ -55,6 +56,17 @@ describe('RuneLiteShell', () => {
     // Ctrl+F12 toggles last active plugin panel
     fireEvent.keyDown(window, { key: 'F12', ctrlKey: true });
     expect(onToggleLastPanel).toHaveBeenCalledTimes(1);
+
+    // While capturing a keybind, shell toggle hotkeys must not intercept the keypress
+    const release = captureKeybind(() => true);
+    try {
+      fireEvent.keyDown(window, { key: 'F11', ctrlKey: true });
+      fireEvent.keyDown(window, { key: 'F12', ctrlKey: true });
+      expect(onToggleSidebarVisible).toHaveBeenCalledTimes(1);
+      expect(onToggleLastPanel).toHaveBeenCalledTimes(1);
+    } finally {
+      release();
+    }
   });
 
   it('places sidebar on left when sidebarSide is LEFT', () => {
