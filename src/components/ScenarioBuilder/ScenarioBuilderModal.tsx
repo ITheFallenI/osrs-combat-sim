@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ColosseumWaveSpecies } from '../../encounters/colosseum/waves/waveTable';
 import type { PillarKey } from '../../encounters/inferno/pillars';
 import { ESC_PRIORITY, useEscapeLayer } from '../../hooks/useEscapeLayer';
+import type { ObjTypeLoader } from '../../rs/config/objtype/ObjTypeLoader';
 import {
   COLOSSEUM_PRESET_CATEGORIES,
   COLOSSEUM_SPAWN_PRESETS,
@@ -71,6 +72,7 @@ export type ScenarioSideTab = 'inspector' | 'presets' | 'solver';
 export interface ScenarioBuilderModalProps {
   readonly open: boolean;
   readonly onWatchSolve?: WatchSolve;
+  readonly objTypeLoader?: ObjTypeLoader | null;
   readonly initialTab?: ScenarioSideTab;
   readonly scenario: CustomScenarioConfig;
   readonly onChange: (next: CustomScenarioConfig) => void;
@@ -172,6 +174,7 @@ export const ScenarioBuilderModal: React.FC<ScenarioBuilderModalProps> = ({
   open,
   initialTab,
   onWatchSolve,
+  objTypeLoader,
   scenario,
   onChange,
   onClose,
@@ -211,7 +214,7 @@ export const ScenarioBuilderModal: React.FC<ScenarioBuilderModalProps> = ({
   }, [open, initialTab, scenario.arena]);
 
   const solving = scenario.arena === 'colosseum' && sideTab === 'solver';
-  const solver = useColosseumSolver(scenario, open && solving);
+  const solver = useColosseumSolver(scenario, open && solving, objTypeLoader);
   const activeSolvePlan = solver.plan;
   const solveFrame = solver.frame;
 
@@ -935,16 +938,16 @@ export const ScenarioBuilderModal: React.FC<ScenarioBuilderModalProps> = ({
               </span>
             </button>
 
-          <button
-            type="button"
-            className={`rl-palette-card${tool.mode === 'player' ? ' rl-palette-card--selected' : ''}`}
-            style={{ borderColor: '#e5534b' }}
-            onClick={() => setTool({ mode: 'player' })}
-            title="Place Player start tile (P, 1×1)"
-          >
-            <img src="/assets/scenario-npcs/player.png" alt="" className="rl-palette-card__img" />
-            <span className="rl-palette-card__label">Player</span>
-          </button>
+            <button
+              type="button"
+              className={`rl-palette-card${tool.mode === 'player' ? ' rl-palette-card--selected' : ''}`}
+              style={{ borderColor: '#e5534b' }}
+              onClick={() => setTool({ mode: 'player' })}
+              title="Place Player start tile (P, 1×1)"
+            >
+              <img src="/assets/scenario-npcs/player.png" alt="" className="rl-palette-card__img" />
+              <span className="rl-palette-card__label">Player</span>
+            </button>
 
             {palette.map((entry) => {
               const selected = tool.mode === 'npc' && tool.entry.paletteId === entry.paletteId;
@@ -1249,7 +1252,10 @@ export const ScenarioBuilderModal: React.FC<ScenarioBuilderModalProps> = ({
                   const pxSize = size * TILE_PX;
                   const inLos = placementLosMap.get(p.id) ?? false;
                   const isSelected = solveFrame
-                    ? solveFrame.events.some((e) => e.actorId === p.id && e.kind === 'attack')
+                    ? solveFrame.events.some(
+                        (e) =>
+                          e.actorId === p.id && (e.kind === 'attack' || e.kind === 'target' || e.kind === 'launch'),
+                      )
                     : selection?.kind === 'npc' && selection.id === p.id;
                   const isDraggingThis =
                     dragState?.active && dragState.target.kind === 'npc' && dragState.target.id === p.id;
@@ -1396,6 +1402,20 @@ export const ScenarioBuilderModal: React.FC<ScenarioBuilderModalProps> = ({
                     {/* Numbered move waypoints */}
                     {activeSolvePlan.waypoints.map((wp, idx) => {
                       if (wp.tickOffset < solver.tick) return null;
+                      // A full fight can return to the same face repeatedly. Show the
+                      // next visit rather than painting later numbers on top of it.
+                      if (
+                        activeSolvePlan.fight &&
+                        activeSolvePlan.waypoints
+                          .slice(0, idx)
+                          .some(
+                            (earlier) =>
+                              earlier.tickOffset >= solver.tick &&
+                              earlier.tile[0] === wp.tile[0] &&
+                              earlier.tile[1] === wp.tile[1],
+                          )
+                      )
+                        return null;
                       const cx = (wp.tile[0] - spec.minX + 0.5) * TILE_PX;
                       const cy = (spec.maxY - wp.tile[1] + 0.5) * TILE_PX;
                       return (

@@ -943,6 +943,10 @@ describe('Custom Scenario Builder (Colosseum & Inferno)', () => {
     expect(await screen.findByText(/Tick-by-Tick Plan/, {}, { timeout: 10000 })).toBeTruthy();
     expect(screen.queryByRole('link', { name: /solsurvivor/ })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: /Least effort/ }));
+    expect(screen.getByRole('button', { name: /Least effort/ })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: /Least effort/ }).className).toContain('rl-solver-plan-btn--active');
+    expect(screen.getByRole('button', { name: /Best solve/ })).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.getByRole('button', { name: /Best solve/ }).className).not.toContain('rl-solver-plan-btn--active');
     fireEvent.click(screen.getByRole('button', { name: 'Next plan tick' }));
     expect(screen.getByRole('button', { name: 'Try move at T+1' })).toBeTruthy();
     expect(latest.value.placements).toHaveLength(7);
@@ -1124,5 +1128,102 @@ describe('Custom Scenario Builder (Colosseum & Inferno)', () => {
     // 3. Global arena config was restored identically
     expect(getArenaConfig()).toEqual(beforeArena);
     expect(getArenaAllowUnboundedFallback()).toBe(beforeFallback);
+  });
+
+  it('lets the user select Least effort even when Best solve and Least effort share the same route', async () => {
+    const scenario: CustomScenarioConfig = {
+      version: 1,
+      arena: 'colosseum',
+      playerTile: [23, 43],
+      placements: [{ id: 'j1', kind: 'javelinColossus', x: 29, y: 31 }],
+      countdownSeconds: 3,
+    };
+    render(
+      <ScenarioBuilderModal
+        open
+        initialTab="solver"
+        scenario={scenario}
+        onChange={vi.fn()}
+        onClose={vi.fn()}
+        onPlay={vi.fn()}
+        onSaveScenario={vi.fn()}
+        canLoadCurrentFight={false}
+        onLoadCurrentFight={vi.fn()}
+        onNotify={vi.fn()}
+      />,
+    );
+
+    const easyBtn = await screen.findByRole('button', { name: /Least effort · Same route/ }, { timeout: 10000 });
+    const bestBtn = screen.getByRole('button', { name: /Best solve/ });
+    expect(bestBtn).toHaveAttribute('aria-pressed', 'true');
+    expect(bestBtn.className).toContain('rl-solver-plan-btn--active');
+    expect(easyBtn).toHaveAttribute('aria-pressed', 'false');
+    expect(easyBtn.className).not.toContain('rl-solver-plan-btn--active');
+
+    // Stepping forward and toggling to Least effort on the same route preserves the scrubbed tick and moves selection.
+    fireEvent.click(screen.getByRole('button', { name: 'Next plan tick' }));
+    expect(screen.getByRole('button', { name: 'Try move at T+1' })).toBeTruthy();
+    fireEvent.click(easyBtn);
+    expect(easyBtn).toHaveAttribute('aria-pressed', 'true');
+    expect(easyBtn.className).toContain('rl-solver-plan-btn--active');
+    expect(bestBtn).toHaveAttribute('aria-pressed', 'false');
+    expect(bestBtn.className).not.toContain('rl-solver-plan-btn--active');
+    expect(screen.getByRole('button', { name: 'Try move at T+1' })).toBeTruthy();
+
+    // Selecting another route in Compare routes clears both cards, and clicking Least effort highlights Least effort again.
+    const compare = screen.getByRole<HTMLSelectElement>('combobox', { name: 'Compare routes' });
+    expect(compare.options.length).toBeGreaterThan(1);
+    fireEvent.change(compare, { target: { value: '1' } });
+    expect(bestBtn).toHaveAttribute('aria-pressed', 'false');
+    expect(easyBtn).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.getByRole('button', { name: 'Try move at T+0' })).toBeTruthy();
+
+    fireEvent.click(easyBtn);
+    expect(easyBtn).toHaveAttribute('aria-pressed', 'true');
+    expect(easyBtn.className).toContain('rl-solver-plan-btn--active');
+    expect(bestBtn).toHaveAttribute('aria-pressed', 'false');
+
+    fireEvent.click(bestBtn);
+    expect(bestBtn).toHaveAttribute('aria-pressed', 'true');
+    expect(bestBtn.className).toContain('rl-solver-plan-btn--active');
+    expect(easyBtn).toHaveAttribute('aria-pressed', 'false');
+  });
+
+  it('despawnNpc and killNpc remove Colosseum wave mobs and complete the wave cleanly', () => {
+    const engine = new SimulationEngine({
+      encounter: new SolHereditEncounter(42),
+      mechanics: {
+        infiniteHealth: true,
+        [COLOSSEUM_START_WAVE_KEY]: '10',
+        [COLOSSEUM_CUSTOM_SCENARIO_KEY]: serializeCustomScenario({
+          version: 1,
+          arena: 'colosseum',
+          playerTile: [23, 43],
+          placements: [
+            { id: 'j1', kind: 'javelinColossus', x: 27, y: 41 },
+            { id: 'm1', kind: 'manticore', x: 30, y: 41 },
+          ],
+          countdownSeconds: 3,
+        }),
+      },
+    });
+    const npcs = engine.getState().npcs;
+    expect(npcs).toHaveLength(2);
+    const jav = npcs.find((n) => n.archetypeId === 'colosseum_javelin_colossus');
+    const mant = npcs.find((n) => n.archetypeId === 'colosseum_manticore');
+    expect(jav).toBeDefined();
+    expect(mant).toBeDefined();
+
+    // Despawn removes Javelin immediately with zero delay.
+    engine.applyAction({ type: 'despawnNpc', targetId: jav!.id });
+    expect(engine.getState().npcs.map((n) => n.id)).toEqual([mant!.id]);
+
+    // Instant kill drops Manticore to 0 HP; advancing past its removal delay clears the wave.
+    engine.applyAction({ type: 'killNpc', targetId: mant!.id });
+    expect(engine.getState().npcs.find((n) => n.id === mant!.id)?.alive).toBe(false);
+    for (let i = 0; i < 6; i++) engine.advanceTick([23, 43]);
+    expect(engine.getState().npcs).toHaveLength(0);
+    const snap = engine.getState().encounter;
+    expect(snap.kind === 'sol_heredit' && snap.state.run?.stage).toBe('intermission');
   });
 });

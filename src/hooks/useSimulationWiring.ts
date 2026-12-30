@@ -548,6 +548,10 @@ export interface UseSimulationWiringReturn {
   handleSetBossHp: (hp: number) => void;
   /** Practice tool: apply a named boss-HP preset as a phase jump. */
   handleApplyBossHpPreset: ApplyBossHpPreset;
+  /** Practice tool: instant-kill a living NPC by actor id. */
+  handleKillNpc: (targetId: string) => void;
+  /** Practice tool: immediately despawn an NPC by actor id. */
+  handleDespawnNpc: (targetId: string) => void;
   handleUnequipSlot: (slot: string) => void;
   handleUnequipAmmo: (slot: AmmoSlot) => void;
   handleUseItem: (inventoryIndex: number, option?: ItemActionOption) => void;
@@ -3017,6 +3021,26 @@ export function useSimulationWiring({
     [replay.replayMode, replay.recordAction, trainingHoldsRun],
   );
 
+  const handleKillNpc = useCallback(
+    (targetId: string) => {
+      if (replay.replayMode || trainingHoldsRun()) return;
+      replay.recordAction({ type: 'killNpc', targetId });
+      engineRef.current.applyAction({ type: 'killNpc', targetId });
+      setSimulationState(engineRef.current.getState());
+    },
+    [replay.replayMode, replay.recordAction, trainingHoldsRun],
+  );
+
+  const handleDespawnNpc = useCallback(
+    (targetId: string) => {
+      if (replay.replayMode || trainingHoldsRun()) return;
+      replay.recordAction({ type: 'despawnNpc', targetId });
+      engineRef.current.applyAction({ type: 'despawnNpc', targetId });
+      setSimulationState(engineRef.current.getState());
+    },
+    [replay.replayMode, replay.recordAction, trainingHoldsRun],
+  );
+
   const handleApplyBossHpPreset = useCallback<ApplyBossHpPreset>(
     (hp, phase) => {
       if (replay.replayMode || trainingHoldsRun()) return;
@@ -3206,6 +3230,8 @@ export function useSimulationWiring({
     encounterSession,
     handleSetBossHp,
     handleApplyBossHpPreset,
+    handleKillNpc,
+    handleDespawnNpc,
     handleUnequipSlot,
     handleUnequipAmmo,
     handleUseItem,

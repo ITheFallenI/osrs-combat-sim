@@ -6,11 +6,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from '../../../App';
 import type { useSimulationContext } from '../../../contexts/SimulationContext';
 import { __resetKeybindStoreForTest, loadUnifiedKeybindStore } from '../../../hooks/keybindStore';
+import type { ObjTypeLoader } from '../../../rs/config/objtype/ObjTypeLoader';
 import { parseRawInventorySetupJson } from '../../../runelite/inventorySetups';
 import type { RuneliteInventorySetupEntry, SavedDesktopKeybinds } from '../../../runelite/types';
+import { loadCacheLoaders, REAL_CACHE_TEST_TIMEOUT_MS, skipWithoutRealCache } from '../../../test/helpers/real-cache';
 
 const simProbe = vi.hoisted(() => ({
   current: null as ReturnType<typeof useSimulationContext> | null,
+  loader: null as ObjTypeLoader | null,
   sceneOverlay: null as ReactNode,
 }));
 
@@ -37,7 +40,7 @@ vi.mock('../../../hooks/useCacheBootstrap', () => ({
       modelLoader: null,
       npcModelLoader: null,
       npcTypeLoader: null,
-      objTypeLoader: null,
+      objTypeLoader: simProbe.loader,
       overlayLoader: null,
       playerModelLoader: null,
       spotAnimLoader: null,
@@ -167,11 +170,54 @@ describe('RuneLite App end-to-end integration (Lobby, Scenario Builder, Inventor
 
   afterEach(() => {
     cleanup();
+    simProbe.loader = null;
     delete (window as { runeliteDesktop?: unknown }).runeliteDesktop;
     __resetKeybindStoreForTest();
     localStorage.clear();
     window.history.replaceState(null, '', '/');
   });
+
+  it.skipIf(skipWithoutRealCache('pinned'))(
+    'selects a kill from a complete room, steps to its lethal hit in 3D and finishes the room',
+    { timeout: REAL_CACHE_TEST_TIMEOUT_MS },
+    async () => {
+      installMockRuneliteDesktop();
+      simProbe.loader = (await loadCacheLoaders('pinned')).objTypeLoader;
+      render(<App runeliteShell />);
+      await waitFor(() => expect(simProbe.current?.engine?.getEncounterKind()).toBe('lobby'));
+      fireEvent.keyDown(window, { key: 'Escape' });
+      fireEvent.click(await screen.findByRole('button', { name: 'Colosseum Solver' }));
+      fireEvent.click(screen.getByRole('tab', { name: /Presets/ }));
+      fireEvent.click(screen.getByText('DS: Jav + Mant (W10)'));
+      fireEvent.click(screen.getByRole('tab', { name: 'Solver' }));
+      const jump = await screen.findByLabelText<HTMLSelectElement>('Jump to kill', {}, { timeout: 40000 });
+      expect(screen.getByRole<HTMLSelectElement>('combobox', { name: 'Solve length' }).value).toBe('0');
+      const easyBtn = screen.getByRole('button', { name: /Least effort/ });
+      fireEvent.click(easyBtn);
+      expect(easyBtn).toHaveAttribute('aria-pressed', 'true');
+      expect(screen.getByRole('button', { name: /Best solve/ })).toHaveAttribute('aria-pressed', 'false');
+      expect(jump.options.length).toBe(10);
+      const first = Number(jump.options[1]!.value);
+      fireEvent.change(jump, { target: { value: String(first) } });
+      fireEvent.click(screen.getByRole('button', { name: `Watch in 3D from T+${first}` }));
+      const back = await screen.findByRole('button', { name: 'Back to solver' });
+      expect(simProbe.current?.replayControls).toMatchObject({ replayFrameIndex: first + 1, isPlaying: false });
+      const kills = () =>
+        simProbe.current!.simulationState.damageHistory.filter(
+          (h) => h.source === 'PlayerAttack' && h.hpBefore > 0 && h.hpAfter === 0,
+        );
+      expect(kills()).toHaveLength(1);
+      act(() => simProbe.current?.replayControls?.onStepBack());
+      expect(kills()).toHaveLength(0);
+      act(() => simProbe.current?.replayControls?.onJumpToEnd());
+      expect(kills()).toHaveLength(9);
+      expect(simProbe.current?.simulationState.encounter).toMatchObject({ state: { run: { stage: 'intermission' } } });
+      fireEvent.click(back);
+      expect(screen.getByRole('button', { name: /Least effort/, pressed: true })).toBeTruthy();
+      expect(screen.getByRole('button', { name: /Best solve/, pressed: false })).toBeTruthy();
+      expect(screen.getByRole('button', { name: `Watch in 3D from T+${first}` })).toBeTruthy();
+    },
+  );
 
   it('opens the built-in solver, steps the recorded pull in both directions and returns to the selected plan', {
     timeout: 15000,
@@ -186,10 +232,10 @@ describe('RuneLite App end-to-end integration (Lobby, Scenario Builder, Inventor
     fireEvent.click(screen.getByRole('tab', { name: 'Solver' }));
     await screen.findByText(/^Pull Minotaur · align/, {}, { timeout: 10000 });
     fireEvent.click(screen.getByRole('button', { name: /Pull Minotaur/ }));
-    fireEvent.click(screen.getByRole('button', { name: 'Next plan tick' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Watch in 3D from T+1' }));
+    for (let i = 0; i < 3; i++) fireEvent.click(screen.getByRole('button', { name: 'Next plan tick' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Watch in 3D from T+3' }));
     const back = await screen.findByRole('button', { name: 'Back to solver' });
-    expect(simProbe.current?.replayControls).toMatchObject({ replayFrameIndex: 2, isPlaying: false, totalFrames: 29 });
+    expect(simProbe.current?.replayControls).toMatchObject({ replayFrameIndex: 4, isPlaying: false, totalFrames: 29 });
     const before = simProbe.current?.simulationState.playerPosition;
     expect(before).toEqual([23, 40]);
     act(() => simProbe.current?.replayControls?.onStepForward());
@@ -200,7 +246,7 @@ describe('RuneLite App end-to-end integration (Lobby, Scenario Builder, Inventor
     expect(simProbe.current?.simulationState.npcs.find((n) => n.id.includes('minotaur'))?.position).toEqual([23, 44]);
     fireEvent.click(back);
     expect(screen.getByRole('button', { name: /Pull Minotaur/, pressed: true })).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Watch in 3D from T+1' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Watch in 3D from T+3' })).toBeTruthy();
   });
 
   it('launches custom Inferno from Lobby without duplicate-pillar crash, returns to Lobby via Escape, then enters normal Inferno cleanly', async () => {

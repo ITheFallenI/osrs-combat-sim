@@ -269,6 +269,14 @@ export interface NpcHighlightMenuContext {
   onOpenColorPicker?: (npcName: string, npcTypeId: number, mode: NpcHighlightMode, currentColor: string) => void;
 }
 
+/** Practice-only right-click actions on combat NPCs (never eligible for left-click or menu swaps). */
+export interface NpcPracticeMenuContext {
+  canKillNpc: (actorId: string) => boolean;
+  canDespawnNpc: (actorId: string) => boolean;
+  onKillNpc: (actorId: string) => void;
+  onDespawnNpc: (actorId: string) => void;
+}
+
 export interface InventoryTagMenuContext {
   shiftKey: boolean;
   getTag: (itemId: number) => string | undefined;
@@ -388,11 +396,14 @@ export interface ViewportMenuInputs {
   tileMarkerContext?: TileMarkerContext;
   lineMarkerContext?: LineMarkerContext;
   npcHighlightContext?: NpcHighlightMenuContext;
+  npcPracticeContext?: NpcPracticeMenuContext;
 }
 
 /** A world menu entry; one for an NPC's own option (`npcOwnOption`) also says which NPC offers it. */
 interface ViewportMenuEntry extends ContextMenuEntry {
   readonly ownOptionActorId?: string;
+  /** Practice-only utility row (Instant kill / Despawn): kept below Examine and out of left-click/swaps. */
+  readonly isPracticeAction?: true;
 }
 
 interface ViewportMenuParts {
@@ -400,6 +411,8 @@ interface ViewportMenuParts {
   /** Absent off-map. Kept apart from `actions` because it sits below the marker entries. */
   walkHere: ContextMenuEntry | null;
   examines: ContextMenuEntry[];
+  /** Practice-only NPC rows placed below Examine and above Cancel. */
+  practiceActions: ContextMenuEntry[];
   /** Index into `[...actions, walkHere]`, or -1 when no swap rule promotes an entry. */
   swapIndex: number;
 }
@@ -420,9 +433,11 @@ function buildViewportMenuParts(inputs: ViewportMenuInputs): ViewportMenuParts {
     onNpcActionByTarget,
     groundItemContext,
     npcHighlightContext,
+    npcPracticeContext,
   } = inputs;
   const actions: ViewportMenuEntry[] = [];
   const examines: ContextMenuEntry[] = [];
+  const practiceActions: ContextMenuEntry[] = [];
 
   if (entityContext) {
     splitEntries(
@@ -435,9 +450,11 @@ function buildViewportMenuParts(inputs: ViewportMenuInputs): ViewportMenuParts {
         onNpcAction,
         npcHighlightContext,
         onNpcActionByTarget,
+        npcPracticeContext,
       ),
       actions,
       examines,
+      practiceActions,
     );
     splitEntries(buildLocEntriesForRay(ray ?? null, tile, entityContext, onTileClick), actions, examines);
   }
@@ -454,7 +471,7 @@ function buildViewportMenuParts(inputs: ViewportMenuInputs): ViewportMenuParts {
   const swapIndex =
     swaps && swaps.length > 0 ? findCustomMenuSwapIndex(walkHere ? [...actions, walkHere] : actions, swaps) : -1;
 
-  return { actions, walkHere, examines, swapIndex };
+  return { actions, walkHere, examines, practiceActions, swapIndex };
 }
 
 /**
@@ -477,7 +494,7 @@ function assembleViewportContextMenu(
   parts: ViewportMenuParts,
 ): { readonly content: ContextMenuContent | null; readonly hasActionEntries: boolean } {
   const { tile, tileMarkerContext, lineMarkerContext } = inputs;
-  const { actions, walkHere, examines, swapIndex } = parts;
+  const { actions, walkHere, examines, practiceActions, swapIndex } = parts;
 
   const markerEntries: ContextMenuEntry[] = [];
   if (tile && tileMarkerContext?.shiftKey) {
@@ -549,7 +566,14 @@ function assembleViewportContextMenu(
     }
   }
 
-  if (!tile && actions.length === 0 && examines.length === 0 && markerEntries.length === 0 && lineEntries.length === 0)
+  if (
+    !tile &&
+    actions.length === 0 &&
+    examines.length === 0 &&
+    practiceActions.length === 0 &&
+    markerEntries.length === 0 &&
+    lineEntries.length === 0
+  )
     return { content: null, hasActionEntries: false };
 
   const entries: ContextMenuEntry[] = [
@@ -558,6 +582,7 @@ function assembleViewportContextMenu(
     ...lineEntries,
     ...(walkHere ? [walkHere] : []),
     ...examines,
+    ...practiceActions,
     { action: 'Cancel' },
   ];
 
@@ -599,10 +624,17 @@ export function resolveViewportRightClick(
   return content && hasActionEntries ? { kind: 'menu', content } : { kind: 'camera-drag' };
 }
 
-function splitEntries(entries: ViewportMenuEntry[], actions: ViewportMenuEntry[], examines: ContextMenuEntry[]): void {
+function splitEntries(
+  entries: ViewportMenuEntry[],
+  actions: ViewportMenuEntry[],
+  examines: ContextMenuEntry[],
+  practiceActions?: ContextMenuEntry[],
+): void {
   for (const entry of entries) {
     if (entry.action === 'Examine') {
       examines.push(entry);
+    } else if (entry.isPracticeAction) {
+      practiceActions?.push(entry);
     } else {
       actions.push(entry);
     }
@@ -645,6 +677,7 @@ function buildNpcEntriesForRay(
   onNpcAction?: (coord: Coordinate, action: NpcClickAction) => void,
   npcHighlightContext?: NpcHighlightMenuContext,
   onNpcActionByTarget?: (actorId: string, position: Coordinate, action: NpcClickAction) => void,
+  npcPracticeContext?: NpcPracticeMenuContext,
 ): ViewportMenuEntry[] {
   const pickNpcs = ctx.pickNpcs;
   const npcTypeLoader = ctx.npcTypeLoader;
@@ -701,6 +734,9 @@ function buildNpcEntriesForRay(
       );
       const highlightEntry = buildNpcHighlightEntry(npcType, picked.npcTypeId, targetColor, npcHighlightContext);
       if (highlightEntry) entries.push(highlightEntry);
+      entries.push(
+        ...buildNpcPracticeEntries(npcType, picked.actorId, targetColor, isAttackTarget, hpSuffix, npcPracticeContext),
+      );
     }
 
     // Ray path is authoritative: a miss is a miss (matches OSRS + left-click);
@@ -716,7 +752,7 @@ function buildNpcEntriesForRay(
         const isAttackTarget = ctx.npcActorId !== undefined && ctx.attackTargetActorId === ctx.npcActorId;
         const targetColor = ctx.npcMenuColor?.(ctx.npcId, ctx.npcActorId) ?? TARGET_COLORS.npc;
         const hpSuffix = ctx.npcMenuSuffix?.(ctx.npcActorId);
-        const entries = buildNpcContextEntries(
+        const entries: ViewportMenuEntry[] = buildNpcContextEntries(
           npcType,
           targetColor,
           ctx.npcPosition,
@@ -727,6 +763,16 @@ function buildNpcEntriesForRay(
         );
         const highlightEntry = buildNpcHighlightEntry(npcType, ctx.npcId, targetColor, npcHighlightContext);
         if (highlightEntry) entries.push(highlightEntry);
+        entries.push(
+          ...buildNpcPracticeEntries(
+            npcType,
+            ctx.npcActorId,
+            targetColor,
+            isAttackTarget,
+            hpSuffix,
+            npcPracticeContext,
+          ),
+        );
         return entries;
       } catch (error) {
         if (!(error instanceof Error)) {
@@ -772,6 +818,46 @@ function buildNpcContextEntries(
     targetColor: color,
   });
 
+  return entries;
+}
+
+function buildNpcPracticeEntries(
+  npcType: NpcType,
+  actorId: string | undefined,
+  targetColor: string,
+  isAttackTarget: boolean,
+  hpSuffix: string | undefined,
+  npcPracticeContext?: NpcPracticeMenuContext,
+): ViewportMenuEntry[] {
+  if (!npcPracticeContext || !actorId) return [];
+  if (!npcType.actions.some((action) => action === 'Attack')) return [];
+
+  const { name, color } = npcNameAndColor(npcType.name || 'NPC', targetColor);
+  const levelSuffix = npcType.combatLevel > 0 ? `  (level-${npcType.combatLevel})` : '';
+  const suffix = hpSuffix ? ` [${hpSuffix}]` : '';
+  const target = `${isAttackTarget ? '*' : ''}${name}${levelSuffix}${suffix}`;
+  const entries: ViewportMenuEntry[] = [];
+
+  if (npcPracticeContext.canKillNpc(actorId)) {
+    entries.push({
+      action: 'Instant kill',
+      target,
+      targetColor: color,
+      onClick: () => npcPracticeContext.onKillNpc(actorId),
+      clickType: 'red',
+      isPracticeAction: true,
+    });
+  }
+  if (npcPracticeContext.canDespawnNpc(actorId)) {
+    entries.push({
+      action: 'Despawn',
+      target,
+      targetColor: color,
+      onClick: () => npcPracticeContext.onDespawnNpc(actorId),
+      clickType: 'red',
+      isPracticeAction: true,
+    });
+  }
   return entries;
 }
 

@@ -510,6 +510,46 @@ describe('SimulationEngine explicit NPC removal', () => {
     expect(notifyDespawn).toHaveBeenCalledWith(npc, expect.objectContaining({ world }));
   });
 
+  it('practice despawnNpc removes a minion immediately and clears targeting', () => {
+    const { engine, npc, world } = setup(true);
+    engine.setAttackTarget(npc.id);
+
+    engine.applyAction({ type: 'despawnNpc', targetId: npc.id });
+
+    expect(world.getNpc(npc.id)).toBeNull();
+    expect(engine.getState().attackTarget).toBeNull();
+    expect(engine.getState().lastAttackTarget).toBeNull();
+    expect(engine['tickEvents'].flush()).toEqual([
+      { type: 'actor_despawned', actorId: npc.id, tick: world.tick, eventId: expect.any(Number) },
+    ]);
+  });
+
+  it('practice killNpc drops a living NPC to 0 HP, starts death, and clears targeting', () => {
+    const { engine, npc } = setup(true);
+    engine.setAttackTarget(npc.id);
+
+    engine.applyAction({ type: 'killNpc', targetId: npc.id });
+
+    expect(npc.vitals.hp).toBe(0);
+    expect(npc.alive).toBe(false);
+    expect(npc.death?.status).toBe('started');
+    expect(engine.getState().attackTarget).toBeNull();
+    // Idempotent once dead.
+    expect(engine.killNpc(npc.id)).toBe(false);
+  });
+
+  it('practice despawnNpc on a boss falls back to killNpc so the encounter resolves cleanly', () => {
+    const engine = makeYamaEngine();
+    const boss = requireYama(engine['worldState']);
+
+    engine.applyAction({ type: 'despawnNpc', targetId: boss.id });
+
+    expect(boss.vitals.hp).toBe(0);
+    expect(boss.alive).toBe(false);
+    advanceTicks(engine, 1);
+    expect(['resolving', 'victory']).toContain(engine.getState().encounterOutcome?.phase);
+  });
+
   // Four flares fill both the cap and all four spawn tiles. A pending flare spawns on the tick a lethal
   // hit lands on one of them only if that kill is resolved first: it frees the slot and the tile, as
   // when every kill resolved before the NPCs acted.

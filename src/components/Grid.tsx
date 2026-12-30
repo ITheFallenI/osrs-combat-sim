@@ -124,36 +124,36 @@ import type { PlayerModelLoader } from '../rs/model/PlayerModelLoader';
 import type { SpotAnimModelLoader } from '../rs/model/SpotAnimModelLoader';
 import type { TextureLoader } from '../rs/texture/TextureLoader';
 import { TUTORIAL_REPLAY_ENTERED_EVENT } from '../tutorial/events';
-import type { CompactOrbId, CompactOrbsLayout } from '../types/compactOrbs';
-import { type CustomMenuSwap, parseCustomMenuSwaps } from '../types/customMenuSwaps';
 import type { BossHealthIndicatorsOptions } from '../types/bossHealthIndicators';
 import type { ColosseumHelperOptions } from '../types/colosseumHelper';
+import type { CompactOrbId, CompactOrbsLayout } from '../types/compactOrbs';
 import type { ConsumableCooldownsOptions } from '../types/consumableCooldowns';
+import { type CustomMenuSwap, parseCustomMenuSwaps } from '../types/customMenuSwaps';
 import type { DynamicLineOfSightOptions } from '../types/dynamicLineOfSight';
-import { formatMonsterHpLabel, type MonsterHpPercentageOptions } from '../types/monsterHpPercentage';
-import type { PathMarkerOptions } from '../types/pathMarker';
-import type { RadiusMarkersOptions } from '../types/radiusMarkers';
-import type { SpecRegenTimerOptions } from '../types/specRegenTimer';
-import type { SpellReminderOptions } from '../types/spellReminder';
-import type { TargetTrueTileOptions } from '../types/targetTrueTile';
 import type { EntityHiderOptions } from '../types/entityHider';
 import { type GroundItem, groundItemsAtTile } from '../types/groundItems';
 import type { Inventory } from '../types/inventory';
 import type { LineMarker, TileEdgeRef } from '../types/lineMarkers';
 import { DEFAULT_LINE_MARKER_WIDTH } from '../types/lineMarkers';
+import { formatMonsterHpLabel, type MonsterHpPercentageOptions } from '../types/monsterHpPercentage';
 import {
   getNpcHighlightMenuColor,
   type NpcHighlightEntry,
   type NpcHighlightMode,
   type SceneNpcHighlight,
 } from '../types/npcHighlight';
+import type { PathMarkerOptions } from '../types/pathMarker';
 import { hiddenPillarLocIds, type PillarAdditionsPlugins } from '../types/pillarAdditions';
 import type { PlayerConfig } from '../types/player';
 import type { PracticeSessionState } from '../types/practiceSession';
+import type { RadiusMarkersOptions } from '../types/radiusMarkers';
 import type { ReplayPracticeControls } from '../types/replayPractice';
 import { hiddenSceneLocIds, type SceneDisplayEdits } from '../types/sceneDisplayEdits';
 import type { SetupContextControls } from '../types/setupContext';
 import type { Coordinate, MechanicsConfig, NpcSnapshot, PrayerType, SimulationState } from '../types/simulation';
+import type { SpecRegenTimerOptions } from '../types/specRegenTimer';
+import type { SpellReminderOptions } from '../types/spellReminder';
+import type { TargetTrueTileOptions } from '../types/targetTrueTile';
 import type { TileGridStyle } from '../types/tileGrid';
 import type { TileIndicatorConfig } from '../types/tileIndicators';
 import {
@@ -190,6 +190,7 @@ import {
   type GroundItemMenuContext,
   type GroundItemMenuItem,
   type NpcHighlightMenuContext,
+  type NpcPracticeMenuContext,
   resolveViewportLeftClickSwap,
   resolveViewportRightClick,
 } from './ContextMenu/contextMenuBuilders';
@@ -968,6 +969,10 @@ export interface GridProps {
   onEncounterToolOpenChange?: (open: boolean) => void;
   /** Practice tool: set the primary boss NPC's current HP (encounter-agnostic). */
   onSetBossHp: (hp: number) => void;
+  /** Practice tool: instant-kill a living combat NPC from its right-click menu. */
+  onKillNpc?: (actorId: string) => void;
+  /** Practice tool: immediately despawn a combat NPC from its right-click menu. */
+  onDespawnNpc?: (actorId: string) => void;
   onRestart?: () => void;
   /**
    * The running fight's gear and options in App's encounter configurer: the desktop row's Loadout
@@ -1015,6 +1020,7 @@ const ViewportContextMenuBridge: React.FC<{
   onToggleNpcHighlight?: (npcName: string, npcTypeId: number, mode: NpcHighlightMode) => void;
   onSetNpcHighlightColor?: (npcName: string, npcTypeId: number, mode: NpcHighlightMode, color: string) => void;
   onOpenNpcTagColorPicker?: (npcName: string, npcTypeId: number, mode: NpcHighlightMode, currentColor: string) => void;
+  npcPracticeContext?: NpcPracticeMenuContext;
   customMenuSwaps?: readonly CustomMenuSwap[];
   rightClickMovesCamera: boolean;
   /** Another view covers the game: a menu left open over it closes. */
@@ -1053,6 +1059,7 @@ const ViewportContextMenuBridge: React.FC<{
   onToggleNpcHighlight,
   onSetNpcHighlightColor,
   onOpenNpcTagColorPicker,
+  npcPracticeContext,
   customMenuSwaps,
   rightClickMovesCamera,
   covered,
@@ -1152,6 +1159,7 @@ const ViewportContextMenuBridge: React.FC<{
           tileMarkerContext,
           lineMarkerContext: lineMarkerCtx,
           npcHighlightContext: npcHighlightCtx,
+          npcPracticeContext,
         },
         rightClickMovesCamera,
       );
@@ -1189,6 +1197,7 @@ const ViewportContextMenuBridge: React.FC<{
       onToggleNpcHighlight,
       onSetNpcHighlightColor,
       onOpenNpcTagColorPicker,
+      npcPracticeContext,
       showLineMarkers,
       onMarkLine,
       onUnmarkLine,
@@ -1725,6 +1734,8 @@ export const Grid: React.FC<Partial<GridProps>> = (props) => {
     exportEncounterGear,
     onEncounterToolOpenChange,
     onSetBossHp,
+    onKillNpc,
+    onDespawnNpc,
     onRestart,
     loadout,
     onApplyBossHpPreset,
@@ -2831,6 +2842,19 @@ export const Grid: React.FC<Partial<GridProps>> = (props) => {
     ],
   );
 
+  const npcPracticeContext = useMemo((): NpcPracticeMenuContext | undefined => {
+    if (replayControls?.isReplaying || encounterKind === 'lobby' || sceneState) return undefined;
+    if (!onKillNpc && !onDespawnNpc) return undefined;
+    return {
+      canKillNpc: (actorId: string) =>
+        Boolean(onKillNpc) && latestNpcsRef.current.some((npc) => npc.id === actorId && npc.alive),
+      canDespawnNpc: (actorId: string) =>
+        Boolean(onDespawnNpc) && latestNpcsRef.current.some((npc) => npc.id === actorId),
+      onKillNpc: (actorId: string) => onKillNpc?.(actorId),
+      onDespawnNpc: (actorId: string) => onDespawnNpc?.(actorId),
+    };
+  }, [replayControls?.isReplaying, encounterKind, sceneState, onKillNpc, onDespawnNpc]);
+
   const hoveredNpcActorIdRef = useRef<string | null>(null);
   const getHoveredCombatNpcActorId = useCallback(() => hoveredNpcActorIdRef.current, []);
   const handleHoveredNpcChange = useCallback((actorId: string | null) => {
@@ -3357,6 +3381,7 @@ export const Grid: React.FC<Partial<GridProps>> = (props) => {
               onToggleNpcHighlight={onToggleNpcHighlight}
               onSetNpcHighlightColor={onSetNpcHighlightColor}
               onOpenNpcTagColorPicker={handleOpenNpcTagColorPicker}
+              npcPracticeContext={npcPracticeContext}
               customMenuSwaps={activeMenuSwaps}
               rightClickMovesCamera={is3D && cameraPluginEnabled && cameraRightClickMovesCamera}
               covered={exploring}

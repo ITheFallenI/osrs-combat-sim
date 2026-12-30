@@ -18,17 +18,17 @@ describe('built-in Colosseum route planning', () => {
     const setup = drill('stack_nw_mino_pull');
     const report = solveColosseumScenario(setup);
     const best = report.solutions[0]!;
+    expect(best.clashCount).toBe(0);
+    expect(recordSolve(setup, best).damageHistory.every((h) => h.prayedCorrectly !== false)).toBe(true);
+    // Every pillar-stack move starts at T+3 once spawn lockout and the T+1 forced step have ended.
+    for (const plan of report.solutions) {
+      expect(plan.waypoints.every((w) => w.tickOffset >= 3)).toBe(true);
+    }
     const wraps = report.solutions.filter((p) => p.pull && p.isolated?.kind === 'minotaur');
-    const safe = wraps.find((p) => p.clashCount === 0)!;
-    expect(safe.isolated).toMatchObject({ x: 23, y: 44 });
-    expect(safe.frames.at(-1)?.playerTile).toEqual(setup.playerTile);
-    expect(recordSolve(setup, safe).damageHistory.every((h) => h.prayedCorrectly !== false)).toBe(true);
-    const pull = wraps.find((p) => p.clashCount > 0)!;
-    expect(pull.playerPath.length).toBeLessThan(safe.playerPath.length);
+    const pull = wraps.find((p) => p.waypoints[0]?.tile[0] === 23 && p.waypoints[0]?.tile[1] === 46)!;
+    expect(pull).toBeDefined();
     const hidden = report.solutions.find((p) => p.id === 'hold')!;
     expect(hidden.frames.at(-1)?.npcs.find((n) => n.kind === 'minotaur')).toMatchObject({ x: 30, y: 45 });
-    expect(best.clashCount).toBe(0);
-    expect(best.isolated?.kind).toBe('shockwaveColossus');
     expect(pull.frames.at(-1)?.playerTile).toEqual(setup.playerTile);
     expect(
       pull.frames
@@ -36,10 +36,10 @@ describe('built-in Colosseum route planning', () => {
         ?.npcs.filter((n) => n.kind !== 'minotaur')
         .every((n) => n.x >= 27),
     ).toBe(true);
-    expect(pull.pull?.alignedAt).toBe(9);
+    expect(pull.pull?.alignedAt).toBe(11);
     expect(pull.isolated).toMatchObject({ kind: 'minotaur', x: 23, y: 44 });
-    expect(pull.frames[3]?.isClash).toBe(true);
-    expect(pull.frames[3]?.events.filter((e) => e.kind === 'attack').map((e) => e.style)).toEqual(['range', 'magic']);
+    expect(pull.frames[4]?.isClash).toBe(true);
+    expect(pull.frames[4]?.events.filter((e) => e.kind === 'attack').map((e) => e.style)).toEqual(['range', 'magic']);
     expect(pull.waypoints.map((w) => w.tile)).toEqual([
       [23, 46],
       [23, 42],
@@ -58,10 +58,10 @@ describe('built-in Colosseum route planning', () => {
     expect(afterTarget(report, pull, pull.isolated!.id)?.placements.map((n) => n.kind)).not.toContain('minotaur');
     expect(afterTarget(report, pull, 'hidden')).toBeNull();
     expect(setup.placements).toHaveLength(5);
-    const edited = trySolverMove(report, pull, 1, [23, 42]);
+    const edited = trySolverMove(report, pull, 3, [23, 42]);
     expect(edited.waypoints.at(-1)).toEqual(pull.waypoints.at(-1));
     expect(edited.frames.at(-1)?.npcs.find((n) => n.kind === 'minotaur')?.x).toBe(30);
-    expect(trySolverMove(report, pull, 1, [24, 42])).toBe(pull);
+    expect(trySolverMove(report, pull, 3, [24, 42])).toBe(pull);
     expect(getArenaConfig()).toStrictEqual(originalArena);
   });
 
@@ -114,6 +114,57 @@ describe('built-in Colosseum route planning', () => {
     expect(recordSolve(report.scenario, opener).damageHistory.filter((h) => h.prayedCorrectly === false)).toHaveLength(
       0,
     );
+  });
+
+  it('destacks a back-row Shockwave out of a Javelin / Javelin / Shockwave pillar stack without spawn-lockout abuse', {
+    timeout: 15000,
+  }, () => {
+    const setup = {
+      version: 1 as const,
+      arena: 'colosseum' as const,
+      playerTile: [23, 42] as const,
+      placements: [
+        { id: 'j1', kind: 'javelinColossus' as const, x: 27, y: 41 },
+        { id: 'j2', kind: 'javelinColossus' as const, x: 30, y: 41 },
+        { id: 's1', kind: 'shockwaveColossus' as const, x: 33, y: 41 },
+      ],
+    };
+    const report = solveColosseumScenario(setup);
+    const best = report.solutions[0]!;
+    expect(best.name).toBe('Destack Shockwave');
+    expect(best.clashCount + best.hazardCount).toBe(0);
+    expect(best.waypoints.every((w) => w.tickOffset >= 3)).toBe(true);
+    expect(best.isolated).toMatchObject({ kind: 'shockwaveColossus', x: 24, y: 38 });
+    expect(best.pull).toMatchObject({ label: 'Shockwave', alignedAt: 19 });
+    expect(best.frames.at(-1)?.playerTile).toEqual([23, 41]);
+    expect(best.switchCount).toBeLessThanOrEqual(1);
+    // Shifting every move +10 ticks proves the solve does not rely on the 3-tick spawn lockout.
+    const shifted = simulateRoute(
+      setup,
+      { id: 'shifted', name: 'Shifted', waypoints: best.waypoints.map((w) => moveAt(w.tickOffset + 10, w.tile)) },
+      38,
+      10,
+    );
+    expect(shifted.clashCount + shifted.hazardCount).toBe(0);
+    expect(shifted.isolated).toMatchObject({ kind: 'shockwaveColossus', x: 24, y: 38 });
+    expect(shifted.switchCount).toBe(best.switchCount);
+  });
+
+  it('finds a clean Manticore pre-charge peek-and-tuck at the pillar on Javelin + Manticore', {
+    timeout: 15000,
+  }, () => {
+    const report = solveColosseumScenario({
+      version: 1,
+      arena: 'colosseum',
+      waveNumber: 5,
+      playerTile: [23, 42],
+      manticoreFirstStyle: 'ranged',
+      placements: [
+        { id: 'j1', kind: 'javelinColossus', x: 27, y: 42 },
+        { id: 'm1', kind: 'manticore', x: 30, y: 42, manticoreMode: 'uncharged_ranged' },
+      ],
+    });
+    expect(report.solutions.some((p) => p.name.includes('Pre-charge') && p.clashCount === 0)).toBe(true);
   });
 
   it('reports sampled hazards, gate arrivals and hidden orbs without dropping modifiers or leaking arena state', () => {

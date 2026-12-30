@@ -493,6 +493,10 @@ export type EngineAction =
   | { type: 'setBossHp'; hp: number }
   /** `phase` only for a preset that has one (`BossHpPreset.phase`); absent otherwise. */
   | { type: 'applyBossHpPreset'; hp: number; phase?: string }
+  /** Practice tool: instant-kill a living NPC through the normal scripted-death path. */
+  | { type: 'killNpc'; targetId: ActorId }
+  /** Practice tool: immediately despawn a non-boss NPC (or instant-kill a boss so the fight resolves). */
+  | { type: 'despawnNpc'; targetId: ActorId }
   | { type: 'dropItem'; inventoryIndex: number }
   | { type: 'pickupGroundItem'; groundItemId: string }
   /**
@@ -3222,6 +3226,12 @@ export class SimulationEngine {
       case 'applyBossHpPreset':
         this.applyBossHpPreset(action.hp, action.phase);
         break;
+      case 'killNpc':
+        this.killNpc(action.targetId);
+        break;
+      case 'despawnNpc':
+        this.despawnNpc(action.targetId);
+        break;
       case 'encounterCommand':
         this.queueEncounterCommand(action.command);
         break;
@@ -5405,6 +5415,58 @@ export class SimulationEngine {
     }
     this.encounter.syncBossHp?.(clamped, { world: this.worldState });
     return clamped;
+  }
+
+  private clearTargetingOnNpc(npcId: ActorId): void {
+    for (const who of this.players) {
+      const player = this.actorOf(who);
+      if (player.attackTarget === npcId) clearPlayerAttackIntent(player);
+      if (player.lastAttackTarget === npcId) player.lastAttackTarget = undefined;
+      if (player.pendingNpcInteraction === npcId) player.pendingNpcInteraction = undefined;
+      player.pendingInputOps = player.pendingInputOps.filter(
+        (op) =>
+          (op.type !== 'attack_target' || op.targetId !== npcId) &&
+          (op.type !== 'npc_interaction' || op.targetId !== npcId),
+      );
+    }
+  }
+
+  /**
+   * Practice tool: instant-kill any living NPC by actor id through the same scripted lethal path
+   * `setBossHp(0)` uses, so death animations, splits, and encounter defeat callbacks still run.
+   */
+  public killNpc(actorId: ActorId): boolean {
+    const npc = this.worldState.getNpc(actorId);
+    if (!npc || !npc.alive) return false;
+    const isBoss = npc === this.practiceBoss();
+    if (isBoss && this.encounter.acceptsBossHpChange?.() === false) return false;
+    npc.vitals.hp = 0;
+    recordNpcLethalTransition(npc, this.worldState.tick, 'scripted');
+    this.startNpcDeath(npc);
+    this.pendingNpcDefeats.push({ actor: npc, defeat: { npcId: npc.id, tick: this.worldState.tick } });
+    this.clearTargetingOnNpc(npc.id);
+    if (isBoss) {
+      this.encounter.syncBossHp?.(0, { world: this.worldState });
+    }
+    return true;
+  }
+
+  /**
+   * Practice tool: immediately vanish an NPC from the arena without waiting for its death sequence
+   * or triggering death effects (splits, Volatility, corpses). For a `role === 'boss'` actor, falls
+   * back to {@link killNpc} so single-boss encounters still resolve victory instead of softlocking.
+   */
+  public despawnNpc(actorId: ActorId): boolean {
+    const npc = this.worldState.getNpc(actorId);
+    if (!npc) return false;
+    if (npc === this.practiceBoss() && this.encounter.acceptsBossHpChange?.() === false) return false;
+    if (npc.role === 'boss') {
+      return this.killNpc(actorId);
+    }
+    this.pendingNpcDefeats = this.pendingNpcDefeats.filter((pending) => pending.actor !== npc);
+    this.clearTargetingOnNpc(npc.id);
+    this.despawnEncounterNpc(npc.id);
+    return true;
   }
 
   /**

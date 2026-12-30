@@ -76,6 +76,8 @@ export type SimulationGridContextValue = Pick<
   | 'onToggleNpcHighlight'
   | 'onExecuteEncounterCommand'
   | 'onSetBossHp'
+  | 'onKillNpc'
+  | 'onDespawnNpc'
   | 'onUnequipSlot'
   | 'onUnequipAmmo'
   | 'onUnmarkTile'

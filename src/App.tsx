@@ -115,6 +115,7 @@ import { encounterRegistry } from './encounters/registry';
 import { composeRouteQuery, encounterRouteMechanics, hasEncounterRouteQuery } from './encounters/routeQuery';
 import { COLOSSEUM_START_WAVE_KEY } from './encounters/solHeredit/controls';
 import type { DevHarnessBoot, DevHarnessSource } from './harness/devHarnessTypes';
+import { hasSavedUserKeybinds } from './hooks/keybindStore';
 import { runsWithPartners } from './hooks/partnerChoices';
 import { GUIDED_PAUSE_SPEECH } from './hooks/trainingSpeech';
 import { useAntiDrag } from './hooks/useAntiDrag';
@@ -122,7 +123,6 @@ import { useAudioManager, useEventAudioScope } from './hooks/useAudioManager';
 import { useAutoOverlayScales } from './hooks/useAutoOverlayScale';
 import { useBossHealthBarSettings } from './hooks/useBossHealthBarSettings';
 import { useCacheBootstrap } from './hooks/useCacheBootstrap';
-import { hasSavedUserKeybinds } from './hooks/keybindStore';
 import { useDevicePixelRatio } from './hooks/useDevicePixelRatio';
 import { useEncounterEquipment } from './hooks/useEncounterEquipment';
 import { type EncounterManagerBindings, tutorialSetup, useEncounterManager } from './hooks/useEncounterManager';
@@ -1447,6 +1447,8 @@ function AppShell({ devHarness, runeliteShell }: { devHarness?: DevHarnessBoot; 
     encounterSession,
     handleSetBossHp,
     handleApplyBossHpPreset,
+    handleKillNpc,
+    handleDespawnNpc,
     handleUnequipSlot,
     handleUnequipAmmo,
     handleUseItem,
@@ -1848,10 +1850,7 @@ function AppShell({ devHarness, runeliteShell }: { devHarness?: DevHarnessBoot; 
     () => (monsterHpPercentageEnabled ? monsterHpPercentage : null),
     [monsterHpPercentageEnabled, monsterHpPercentage],
   );
-  const activePathMarker = useMemo(
-    () => (pathMarkerEnabled ? pathMarker : null),
-    [pathMarkerEnabled, pathMarker],
-  );
+  const activePathMarker = useMemo(() => (pathMarkerEnabled ? pathMarker : null), [pathMarkerEnabled, pathMarker]);
   const activeRadiusMarkers = useMemo(
     () => (radiusMarkersEnabled ? radiusMarkers : null),
     [radiusMarkersEnabled, radiusMarkers],
@@ -3275,7 +3274,9 @@ function AppShell({ devHarness, runeliteShell }: { devHarness?: DevHarnessBoot; 
     const arena = activeEncounterKind === INFERNO_KIND ? 'inferno' : 'colosseum';
     const captured = snapshotScenarioFromSimulation(arena, simulationState);
     setScenarioDraft(captured);
-    notifyRunelite(`Copied live ${arena === 'inferno' ? 'Inferno' : 'Colosseum'} positions (${captured.placements.length} mobs).`);
+    notifyRunelite(
+      `Copied live ${arena === 'inferno' ? 'Inferno' : 'Colosseum'} positions (${captured.placements.length} mobs).`,
+    );
   }, [canLoadCurrentFightIntoScenario, activeEncounterKind, simulationState, notifyRunelite]);
 
   const handleOpenColosseumSolver = () => {
@@ -3333,7 +3334,7 @@ function AppShell({ devHarness, runeliteShell }: { devHarness?: DevHarnessBoot; 
 
   const handleWatchSolve: WatchSolve = (scenario, plan, startFrame) => {
     try {
-      const recording = recordSolve(scenario, plan, getEncounterEquipment('sol_heredit'), liveOverlays);
+      const recording = recordSolve(scenario, plan, getEncounterEquipment('sol_heredit'), liveOverlays, objTypeLoader);
       setSolvePreview({ plan, scene: sceneLoadId + 1, pending: { recording, startFrame } });
       setScenarioBuilderInitialTab('solver');
       setScenarioBuilderOpen(false);
@@ -3382,10 +3383,7 @@ function AppShell({ devHarness, runeliteShell }: { devHarness?: DevHarnessBoot; 
   // Clear optimistic live-modifier highlight once the engine advances past the queued tick or changes encounter.
   useEffect(() => {
     if (!pendingLiveColosseumModifiers) return;
-    if (
-      activeEncounterKind !== 'sol_heredit' ||
-      simulationState.currentTick !== pendingLiveColosseumModifiers.tick
-    ) {
+    if (activeEncounterKind !== 'sol_heredit' || simulationState.currentTick !== pendingLiveColosseumModifiers.tick) {
       setPendingLiveColosseumModifiers(null);
     }
   }, [activeEncounterKind, simulationState.currentTick, pendingLiveColosseumModifiers]);
@@ -3989,6 +3987,7 @@ function AppShell({ devHarness, runeliteShell }: { devHarness?: DevHarnessBoot; 
             onClose={() => setScenarioBuilderOpen(false)}
             onPlay={handlePlayScenario}
             onWatchSolve={handleWatchSolve}
+            objTypeLoader={objTypeLoader}
             onSaveScenario={handleSaveScenario}
             canLoadCurrentFight={canLoadCurrentFightIntoScenario}
             onLoadCurrentFight={handleLoadCurrentFightIntoScenario}
@@ -4122,102 +4121,103 @@ function AppShell({ devHarness, runeliteShell }: { devHarness?: DevHarnessBoot; 
                 onOpenShortcuts={() => setShortcutsModalOpen(true)}
                 onOpenCredits={() => setCreditsModalOpen(true)}
                 simulationControls={{
-              onReset: handleReset,
-              restartShortcutTargetsPractice: replay.replayPractice.startTick !== null || encounterSession !== null,
-              resetDisabled: simulationState.introActive,
-              speedMultiplier,
-              onSpeedChange: (v) => updateSetting('speedMultiplier', v),
-              autoAdvance,
-              onAutoAdvanceToggle: () => updateSetting('autoAdvance', !autoAdvance),
-              pauseWhenUnfocused,
-              onPauseWhenUnfocusedChange: (value) => updateSetting('pauseWhenUnfocused', value),
-              inputLagMs,
-              onInputLagMsChange: (v) => updateSetting('inputLagMs', v),
-              fightStartCountdown: fightStartCountdownEnabled,
-              onFightStartCountdownChange: (enabled) => updateSetting('fightStartCountdown', enabled),
-              fightStartCountdownTicks,
-              onFightStartCountdownTicksChange: (ticks) => updateSetting('fightStartCountdownTicks', ticks),
-            }}
-            displayControls={{
-              clientLayoutMode,
-              onClientLayoutModeChange: (mode) => updateSetting('clientLayoutMode', mode),
-              smoothTerrain,
-              onSmoothTerrainToggle: () => updateSetting('smoothTerrain', !smoothTerrain),
-              showShortcutHints,
-              onShowShortcutHintsToggle: () => {
-                const newVal = !showShortcutHints;
-                updateSetting('showShortcutHints', newVal);
-                if (newVal) updateSetting('disabledShortcutHints', []);
-              },
-              brightness,
-              onBrightnessChange: (v) => updateSetting('brightness', v),
-              contrast,
-              onContrastChange: (v) => updateSetting('contrast', v),
-              saturation,
-              onSaturationChange: (v) => updateSetting('saturation', v),
-              renderScale: activeRenderScale,
-              onRenderScaleChange: (v) =>
-                updateSetting(gpuStatus.status === 'hardware' ? 'renderScaleHardware' : 'renderScaleSoftware', v),
-              fpsCap,
-              onFpsCapChange: (v) => updateSetting('fpsCap', v),
-              antiAliasing: settings.antiAliasing,
-              onAntiAliasingChange: (v) => updateSetting('antiAliasing', v),
-              selectedRenderer: rendererType,
-              onRendererChange: handleRendererChange,
-              gameResolution,
-              onGameResolutionChange: (next) => updateSetting('gameResolution', next),
-              interfaceScaling: {
-                stretchedModeEnabled: stretchedModePluginEnabled,
-                uiScale,
-                fixedLayoutScale,
-                mobileInterfaceScaling,
-              },
-              transparentChatbox,
-              onTransparentChatboxChange: (next) => updateSetting('transparentChatbox', next),
-              transparentSidePanel,
-              onTransparentSidePanelChange: (next) => updateSetting('transparentSidePanel', next),
-              hotkeysCloseSidePanel,
-              onHotkeysCloseSidePanelChange: (next) => updateSetting('hotkeysCloseSidePanel', next),
-              clickThroughTransparentChatbox,
-              onClickThroughTransparentChatboxChange: (next) => updateSetting('clickThroughTransparentChatbox', next),
-              onOpenPopout: handleOpenPopout,
-              canPopOut: !IS_POPOUT_WINDOW,
-              isPopoutWindow: IS_POPOUT_WINDOW,
-              viewportSizeWarning,
-            }}
-            debugSection={{
-              activeEncounterKind,
-              encounterDebugFlags,
-              onEncounterDebugFlagsChange: setEncounterDebugFlags,
-              onReturnToLobby: handleReturnToLobby,
-              logLevel,
-              onLogLevelChange: (value) => updateSetting('logLevel', value),
-              onOpenCacheExplorer: () => setCacheExplorerOpen(true),
-              onStartBasicTutorial: () => {
-                setControlsVisible(false);
-                startTourLater('main');
-              },
-              onStartAdvancedTutorial: () => {
-                setControlsVisible(false);
-                startTourLater('advanced');
-              },
-            }}
-            touchControls={{
-              touchLongPressMs,
-              onTouchLongPressMsChange: (value) => updateSetting('touchLongPressMs', value),
-              touchMenuRowHeight,
-              onTouchMenuRowHeightChange: (value) => updateSetting('touchMenuRowHeight', value),
-              touchHapticsEnabled,
-              onTouchHapticsEnabledChange: (value) => updateSetting('touchHapticsEnabled', value),
-              mobileInterfaceScaling,
-              onMobileInterfaceScalingChange: (value) => updateSetting('mobileInterfaceScaling', value),
-              mobileHotkeys,
-              onMobileHotkeysChange: (slots) => updateSetting('mobileHotkeys', slots),
-              mobileHotkeysOpenOnLeft,
-              onMobileHotkeysOpenOnLeftChange: (value) => updateSetting('mobileHotkeysOpenOnLeft', value),
-              mobileMinimapHidden,
-              onMobileMinimapHiddenChange: (value) => updateSetting('mobileMinimapHidden', value),
-            }}
+                  onReset: handleReset,
+                  restartShortcutTargetsPractice: replay.replayPractice.startTick !== null || encounterSession !== null,
+                  resetDisabled: simulationState.introActive,
+                  speedMultiplier,
+                  onSpeedChange: (v) => updateSetting('speedMultiplier', v),
+                  autoAdvance,
+                  onAutoAdvanceToggle: () => updateSetting('autoAdvance', !autoAdvance),
+                  pauseWhenUnfocused,
+                  onPauseWhenUnfocusedChange: (value) => updateSetting('pauseWhenUnfocused', value),
+                  inputLagMs,
+                  onInputLagMsChange: (v) => updateSetting('inputLagMs', v),
+                  fightStartCountdown: fightStartCountdownEnabled,
+                  onFightStartCountdownChange: (enabled) => updateSetting('fightStartCountdown', enabled),
+                  fightStartCountdownTicks,
+                  onFightStartCountdownTicksChange: (ticks) => updateSetting('fightStartCountdownTicks', ticks),
+                }}
+                displayControls={{
+                  clientLayoutMode,
+                  onClientLayoutModeChange: (mode) => updateSetting('clientLayoutMode', mode),
+                  smoothTerrain,
+                  onSmoothTerrainToggle: () => updateSetting('smoothTerrain', !smoothTerrain),
+                  showShortcutHints,
+                  onShowShortcutHintsToggle: () => {
+                    const newVal = !showShortcutHints;
+                    updateSetting('showShortcutHints', newVal);
+                    if (newVal) updateSetting('disabledShortcutHints', []);
+                  },
+                  brightness,
+                  onBrightnessChange: (v) => updateSetting('brightness', v),
+                  contrast,
+                  onContrastChange: (v) => updateSetting('contrast', v),
+                  saturation,
+                  onSaturationChange: (v) => updateSetting('saturation', v),
+                  renderScale: activeRenderScale,
+                  onRenderScaleChange: (v) =>
+                    updateSetting(gpuStatus.status === 'hardware' ? 'renderScaleHardware' : 'renderScaleSoftware', v),
+                  fpsCap,
+                  onFpsCapChange: (v) => updateSetting('fpsCap', v),
+                  antiAliasing: settings.antiAliasing,
+                  onAntiAliasingChange: (v) => updateSetting('antiAliasing', v),
+                  selectedRenderer: rendererType,
+                  onRendererChange: handleRendererChange,
+                  gameResolution,
+                  onGameResolutionChange: (next) => updateSetting('gameResolution', next),
+                  interfaceScaling: {
+                    stretchedModeEnabled: stretchedModePluginEnabled,
+                    uiScale,
+                    fixedLayoutScale,
+                    mobileInterfaceScaling,
+                  },
+                  transparentChatbox,
+                  onTransparentChatboxChange: (next) => updateSetting('transparentChatbox', next),
+                  transparentSidePanel,
+                  onTransparentSidePanelChange: (next) => updateSetting('transparentSidePanel', next),
+                  hotkeysCloseSidePanel,
+                  onHotkeysCloseSidePanelChange: (next) => updateSetting('hotkeysCloseSidePanel', next),
+                  clickThroughTransparentChatbox,
+                  onClickThroughTransparentChatboxChange: (next) =>
+                    updateSetting('clickThroughTransparentChatbox', next),
+                  onOpenPopout: handleOpenPopout,
+                  canPopOut: !IS_POPOUT_WINDOW,
+                  isPopoutWindow: IS_POPOUT_WINDOW,
+                  viewportSizeWarning,
+                }}
+                debugSection={{
+                  activeEncounterKind,
+                  encounterDebugFlags,
+                  onEncounterDebugFlagsChange: setEncounterDebugFlags,
+                  onReturnToLobby: handleReturnToLobby,
+                  logLevel,
+                  onLogLevelChange: (value) => updateSetting('logLevel', value),
+                  onOpenCacheExplorer: () => setCacheExplorerOpen(true),
+                  onStartBasicTutorial: () => {
+                    setControlsVisible(false);
+                    startTourLater('main');
+                  },
+                  onStartAdvancedTutorial: () => {
+                    setControlsVisible(false);
+                    startTourLater('advanced');
+                  },
+                }}
+                touchControls={{
+                  touchLongPressMs,
+                  onTouchLongPressMsChange: (value) => updateSetting('touchLongPressMs', value),
+                  touchMenuRowHeight,
+                  onTouchMenuRowHeightChange: (value) => updateSetting('touchMenuRowHeight', value),
+                  touchHapticsEnabled,
+                  onTouchHapticsEnabledChange: (value) => updateSetting('touchHapticsEnabled', value),
+                  mobileInterfaceScaling,
+                  onMobileInterfaceScalingChange: (value) => updateSetting('mobileInterfaceScaling', value),
+                  mobileHotkeys,
+                  onMobileHotkeysChange: (slots) => updateSetting('mobileHotkeys', slots),
+                  mobileHotkeysOpenOnLeft,
+                  onMobileHotkeysOpenOnLeftChange: (value) => updateSetting('mobileHotkeysOpenOnLeft', value),
+                  mobileMinimapHidden,
+                  onMobileMinimapHiddenChange: (value) => updateSetting('mobileMinimapHidden', value),
+                }}
                 infoboxAppearance={{
                   clientLayoutMode,
                   pinTarget: infoboxPinTarget,
@@ -4323,6 +4323,8 @@ function AppShell({ devHarness, runeliteShell }: { devHarness?: DevHarnessBoot; 
                             handleExecuteEncounterCommand,
                             handleSetBossHp,
                             handleApplyBossHpPreset,
+                            handleKillNpc,
+                            handleDespawnNpc,
                             handleUnequipSlot,
                             handleUnequipAmmo,
                             handleUseItem,
@@ -4716,358 +4718,374 @@ function AppShell({ devHarness, runeliteShell }: { devHarness?: DevHarnessBoot; 
                 visible={useRuneliteShell ? true : pluginsVisible}
                 onClose={() => setPluginsVisible(false)}
                 encounterKind={settledEncounterKind}
-            setTimer={
-              isEncounterPluginShown('setTimer', settledEncounterKind)
-                ? {
-                    enabled: activeMechanicsConfig.zukSetTimer === true,
-                    onToggle: () => {
-                      if (replay.replayMode) return;
-                      handleMechanicsConfigChange({
-                        ...activeMechanicsConfig,
-                        zukSetTimer: activeMechanicsConfig.zukSetTimer !== true,
-                      });
-                    },
-                  }
-                : undefined
-            }
-            tileIndicatorsEnabled={shownTileIndicatorState.enabled}
-            onTileIndicatorsToggle={shownTileIndicatorState.toggleEnabled}
-            tileIndicatorConfig={shownTileIndicatorState.config}
-            onTileIndicatorStyleChange={shownTileIndicatorState.updateTileStyle}
-            showTickCounter={showTickCounter}
-            onShowTickCounterToggle={() => updatePluginSetting('showTickCounter', !showTickCounter)}
-            showTickCounterOverhead={showTickCounterOverhead}
-            onShowTickCounterOverheadToggle={() =>
-              updatePluginSetting('showTickCounterOverhead', !showTickCounterOverhead)
-            }
-            tickCounterAbovePrayerIcon={tickCounterAbovePrayerIcon}
-            onTickCounterAbovePrayerIconToggle={() =>
-              updatePluginSetting('tickCounterAbovePrayerIcon', !tickCounterAbovePrayerIcon)
-            }
-            showTickCounterInfobox={showTickCounterInfobox}
-            onShowTickCounterInfoboxToggle={() =>
-              updatePluginSetting('showTickCounterInfobox', !showTickCounterInfobox)
-            }
-            tickCounterMax={tickCounterMax}
-            onTickCounterMaxChange={(v) => updatePluginSetting('tickCounterMax', v)}
-            tickCounterFontSize={tickCounterFontSize}
-            onTickCounterFontSizeChange={(v) => updatePluginSetting('tickCounterFontSize', v)}
-            tickCounterColors={tickCounterColors}
-            onTickCounterColorsChange={(v) => updatePluginSetting('tickCounterColors', v)}
-            tickCounterOffsetX={tickCounterOffsetX}
-            tickCounterOffsetY={tickCounterOffsetY}
-            onTickCounterOffsetChange={(axis, v) =>
-              updatePluginSetting(axis === 'x' ? 'tickCounterOffsetX' : 'tickCounterOffsetY', v)
-            }
-            showNpcClickbox={showNpcClickbox}
-            onShowNpcClickboxToggle={() => updateSetting('showNpcClickbox', !showNpcClickbox)}
-            npcAttackTimerMetronomeEnabled={npcAttackTimerMetronomeEnabled}
-            onNpcAttackTimerMetronomeToggle={() =>
-              updatePluginSetting('npcAttackTimerMetronomeEnabled', !npcAttackTimerMetronomeEnabled)
-            }
-            showCoordinates={effectiveShowCoordinates}
-            onShowCoordinatesToggle={() => updateLayoutSetting('showCoordinates', !effectiveShowCoordinates)}
-            showTickTiming={showTickTiming}
-            onShowTickTimingToggle={() => updateSetting('showTickTiming', !showTickTiming)}
-            showDetailedDps={showDetailedDps}
-            onShowDetailedDpsToggle={() => updateSetting('showDetailedDps', !showDetailedDps)}
-            dpsOverlayShowDetails={dpsOverlayShowDetails}
-            onDpsOverlayShowDetailsToggle={() => updateSetting('dpsOverlayShowDetails', !dpsOverlayShowDetails)}
-            showSoundDebug={showSoundDebug}
-            onShowSoundDebugToggle={() => updateSetting('showSoundDebug', !showSoundDebug)}
-            showCameraDebug={showCameraDebug}
-            onShowCameraDebugToggle={() => updateSetting('showCameraDebug', !showCameraDebug)}
-            showModifierKeys={showModifierKeys}
-            onShowModifierKeysToggle={() => updateSetting('showModifierKeys', !showModifierKeys)}
-            hideHardwareAccelWarning={hideHardwareAccelWarning}
-            onHideHardwareAccelWarningToggle={() =>
-              updateSetting('hideHardwareAccelWarning', !hideHardwareAccelWarning)
-            }
-            encounterDebugFlags={encounterDebugFlags}
-            onSetEncounterDebugFlag={(key, value) => {
-              setEncounterDebugFlag(key, value);
-              const settingsKeyMap: Record<string, keyof typeof settings> = {
-                damageTiles: 'showDamageTiles',
-                waveTiles: 'showWaveTiles',
-                fireballDangerTiles: 'showFireballDangerTiles',
-              };
-              const settingsKey = settingsKeyMap[key];
-              if (settingsKey) updateSetting(settingsKey, value);
-            }}
-            encounterDebugSectionTitle={activeEncounterKind !== 'lobby' ? encounterDescriptor?.displayName : undefined}
-            encounterDebugFlagsInfo={encounterDebugFlagInfos}
-            tileMarkers={markers}
-            showTileMarkers={showMarkers}
-            onToggleShowTileMarkers={markerEdits.toggleShowMarkers}
-            showTileMarkerLabels={showLabels}
-            onToggleShowTileMarkerLabels={markerEdits.toggleShowLabels}
-            tileMarkerWidth={tileMarkerWidth}
-            onTileMarkerWidthChange={markerEdits.setTileMarkerWidth}
-            onRemoveMarker={markerEdits.removeMarker}
-            onClearAllMarkers={markerEdits.clearAllMarkers}
-            lineMarkers={userLineMarkers}
-            showLineMarkers={showLineMarkers}
-            onToggleShowLineMarkers={markerEdits.toggleShowLineMarkers}
-            showLineMarkerLabels={showLineMarkerLabels}
-            onToggleShowLineMarkerLabels={markerEdits.toggleShowLineMarkerLabels}
-            lineMarkerWidth={lineMarkerWidth}
-            onLineMarkerWidthChange={markerEdits.setLineMarkerWidth}
-            availableLinePresets={availableLinePresets}
-            activeLinePresetIds={activeLinePresetIds}
-            onToggleLinePreset={markerEdits.toggleLinePreset}
-            onDeactivateAllLinePresets={markerEdits.deactivateAllLinePresets}
-            onRemoveLineMarker={markerEdits.removeLineMarker}
-            onClearAllLineMarkers={markerEdits.clearAllLineMarkers}
-            onImportLineMarkers={markerEdits.importLineMarkers}
-            lineImportStatus={lineImportStatus ?? undefined}
-            markersReadOnly={markersReadOnly}
-            replaying={replay.replayMode}
-            pluginsReadOnly={pluginsReadOnly}
-            layoutReadOnly={layoutReadOnly}
-            npcHighlights={shownNpcHighlightState.highlights}
-            showNpcHighlights={shownNpcHighlightState.showHighlights}
-            npcHighlightColorMenuEntries={shownNpcHighlightState.colorMenuEntries}
-            onToggleNpcHighlightColorMenuEntries={() =>
-              shownNpcHighlightState.setColorMenuEntries(!shownNpcHighlightState.colorMenuEntries)
-            }
-            onToggleShowNpcHighlights={() =>
-              shownNpcHighlightState.setShowHighlights(!shownNpcHighlightState.showHighlights)
-            }
-            onRemoveNpcHighlight={shownNpcHighlightState.removeHighlight}
-            onRemoveAllNpcHighlightsForNpc={shownNpcHighlightState.removeAllForNpc}
-            onClearAllNpcHighlights={shownNpcHighlightState.clearAll}
-            animationSmoothingEnabled={animationSmoothingEnabled}
-            onAnimationSmoothingToggle={() => updateSetting('animationSmoothingEnabled', !animationSmoothingEnabled)}
-            antiDragEnabled={antiDragState.enabled}
-            onAntiDragToggle={antiDragState.toggleEnabled}
-            dragOnShiftOnly={antiDragState.onShiftOnly}
-            onDragOnShiftOnlyToggle={() => antiDragState.setOnShiftOnly(!antiDragState.onShiftOnly)}
-            antiDragDelay={antiDragState.dragDelay}
-            onAntiDragDelayChange={antiDragState.setDragDelay}
-            antiDragCtrlToDrag={antiDragState.ctrlToDrag}
-            onAntiDragCtrlToDragToggle={() => antiDragState.setCtrlToDrag(!antiDragState.ctrlToDrag)}
-            xpDropsEnabled={xpDropState.enabled}
-            onXpDropsToggle={xpDropState.toggleEnabled}
-            xpDropsShowPredictedHit={xpDropState.showPredictedHit}
-            onXpDropsPredictedHitToggle={xpDropState.togglePredictedHit}
-            xpDropsGrouped={xpDropState.grouped}
-            onXpDropsGroupedToggle={xpDropState.toggleGrouped}
-            xpDropsShowIcons={xpDropState.showIcons}
-            onXpDropsShowIconsToggle={xpDropState.toggleIcons}
-            xpDropsOnTarget={xpDropState.onTarget}
-            onXpDropsOnTargetToggle={xpDropState.toggleOnTarget}
-            xpDropsOffsetX={xpDropState.offsetX}
-            xpDropsOffsetY={xpDropState.offsetY}
-            onXpDropsOffsetChange={xpDropState.setOffset}
-            xpDropsSpeed={xpDropState.speed}
-            onXpDropsSpeedChange={xpDropState.setSpeed}
-            bossHealthBarEnabled={bossHealthBarState.enabled}
-            onBossHealthBarToggle={bossHealthBarState.toggleEnabled}
-            bossHealthBarShowName={bossHealthBarState.showName}
-            onBossHealthBarShowNameToggle={bossHealthBarState.toggleName}
-            bossHealthBarShowValues={bossHealthBarState.showValues}
-            onBossHealthBarShowValuesToggle={bossHealthBarState.toggleValues}
-            bossHealthBarShowPercentage={bossHealthBarState.showPercentage}
-            onBossHealthBarShowPercentageToggle={bossHealthBarState.togglePercentage}
-            cameraPluginEnabled={cameraPluginEnabled}
-            onCameraPluginToggle={() => updateSetting('cameraPluginEnabled', !cameraPluginEnabled)}
-            cameraVerticalCamera={cameraVerticalCamera}
-            onCameraVerticalCameraToggle={() => updateSetting('cameraVerticalCamera', !cameraVerticalCamera)}
-            cameraInvertYaw={cameraInvertYaw}
-            onCameraInvertYawToggle={() => updateSetting('cameraInvertYaw', !cameraInvertYaw)}
-            cameraInvertPitch={cameraInvertPitch}
-            onCameraInvertPitchToggle={() => updateSetting('cameraInvertPitch', !cameraInvertPitch)}
-            cameraInnerZoomLevel={cameraInnerZoomLevel}
-            onCameraInnerZoomLevelChange={(value) => updateSetting('cameraInnerZoomLevel', value)}
-            cameraOuterZoomLimit={cameraOuterZoomLimit}
-            onCameraOuterZoomLimitChange={(v) => updateSetting('cameraOuterZoomLimit', v)}
-            cameraSpeed={cameraSpeed}
-            onCameraSpeedChange={(v) => updateSetting('cameraSpeed', v)}
-            cameraDragSpeed={cameraDragSpeed}
-            onCameraDragSpeedChange={(v) => updateSetting('cameraDragSpeed', v)}
-            cameraRightClickMovesCamera={cameraRightClickMovesCamera}
-            onCameraRightClickMovesCameraToggle={() =>
-              updateSetting('cameraRightClickMovesCamera', !cameraRightClickMovesCamera)
-            }
-            cameraZoomIncrement={cameraZoomIncrement}
-            onCameraZoomIncrementChange={(v) => updateSetting('cameraZoomIncrement', v)}
-            attackTimerMetronomeEnabled={attackTimerMetronomeEnabled}
-            onAttackTimerMetronomeToggle={() =>
-              updatePluginSetting('attackTimerMetronomeEnabled', !attackTimerMetronomeEnabled)
-            }
-            attackTimerMetronomeShowBar={attackTimerMetronomeShowBar}
-            onAttackTimerMetronomeShowBarToggle={() =>
-              updatePluginSetting('attackTimerMetronomeShowBar', !attackTimerMetronomeShowBar)
-            }
-            attackTimerMetronomeShowTicks={attackTimerMetronomeShowTicks}
-            onAttackTimerMetronomeShowTicksToggle={() =>
-              updatePluginSetting('attackTimerMetronomeShowTicks', !attackTimerMetronomeShowTicks)
-            }
-            attackTimerMetronomeFontSize={attackTimerMetronomeFontSize}
-            onAttackTimerMetronomeFontSizeChange={(v) => updatePluginSetting('attackTimerMetronomeFontSize', v)}
-            attackTimerMetronomeAbovePrayerIcon={attackTimerMetronomeAbovePrayerIcon}
-            onAttackTimerMetronomeAbovePrayerIconToggle={() =>
-              updatePluginSetting('attackTimerMetronomeAbovePrayerIcon', !attackTimerMetronomeAbovePrayerIcon)
-            }
-            attackTimerMetronomeOffsetX={attackTimerMetronomeOffsetX}
-            attackTimerMetronomeOffsetY={attackTimerMetronomeOffsetY}
-            onAttackTimerMetronomeOffsetChange={(axis, v) =>
-              updatePluginSetting(axis === 'x' ? 'attackTimerMetronomeOffsetX' : 'attackTimerMetronomeOffsetY', v)
-            }
-            instantInventoryEnabled={instantInventoryEnabled}
-            onInstantInventoryToggle={() => updateSetting('instantInventoryEnabled', !instantInventoryEnabled)}
-            instantPrayerEnabled={instantPrayerEnabled}
-            onInstantPrayerToggle={() => updateSetting('instantPrayerEnabled', !instantPrayerEnabled)}
-            prayerEnabled={prayerEnabled}
-            onPrayerToggle={() => updateSetting('prayerEnabled', !prayerEnabled)}
-            prayerFlickOrbEnabled={prayerFlickOrbEnabled}
-            onPrayerFlickOrbToggle={() => updateSetting('prayerFlickOrbEnabled', !prayerFlickOrbEnabled)}
-            prayerFlickAlwaysOn={prayerFlickAlwaysOn}
-            onPrayerFlickAlwaysOnToggle={() => updateSetting('prayerFlickAlwaysOn', !prayerFlickAlwaysOn)}
-            prayerFlickEnabled={prayerFlickEnabled}
-            onPrayerFlickToggle={() => {
-              if (!replay.replayMode) updateSetting('prayerFlickEnabled', !prayerFlickEnabled);
-            }}
-            tickAudioMetronomeEnabled={tickAudioMetronomeEnabled}
-            onTickAudioMetronomeToggle={() => updateSetting('tickAudioMetronomeEnabled', !tickAudioMetronomeEnabled)}
-            tickAudioMetronomeTock={tickAudioMetronomeTock}
-            onTickAudioMetronomeTockToggle={() => updateSetting('tickAudioMetronomeTock', !tickAudioMetronomeTock)}
-            tickAudioMetronomeVolume={tickAudioMetronomeVolume}
-            onTickAudioMetronomeVolumeChange={(volume) => updateSetting('tickAudioMetronomeVolume', volume)}
-            visualTicksEnabled={visualTicksEnabled}
-            onVisualTicksToggle={() => updateSetting('visualTicksEnabled', !visualTicksEnabled)}
-            visualTicks={visualTicks}
-            onVisualTicksChange={(options) => updateSetting('visualTicks', options)}
-            tileGridEnabled={tileGridEnabled}
-            onTileGridToggle={() => updatePluginSetting('tileGridEnabled', !tileGridEnabled)}
-            tileGridColor={tileGridColor}
-            onTileGridColorChange={(color) => updatePluginSetting('tileGridColor', color)}
-            tileGridOpacity={tileGridOpacity}
-            onTileGridOpacityChange={(opacity) => updatePluginSetting('tileGridOpacity', opacity)}
-            tileGridWidth={tileGridWidth}
-            onTileGridWidthChange={(width) => updatePluginSetting('tileGridWidth', width)}
-            dynamicLineOfSightEnabled={dynamicLineOfSightEnabled}
-            onDynamicLineOfSightToggle={() => updateSetting('dynamicLineOfSightEnabled', !dynamicLineOfSightEnabled)}
-            dynamicLineOfSight={dynamicLineOfSight}
-            onDynamicLineOfSightChange={(options) => updateSetting('dynamicLineOfSight', options)}
-            bossHealthIndicatorsEnabled={bossHealthIndicatorsEnabled}
-            onBossHealthIndicatorsToggle={() =>
-              updateSetting('bossHealthIndicatorsEnabled', !bossHealthIndicatorsEnabled)
-            }
-            bossHealthIndicators={bossHealthIndicators}
-            onBossHealthIndicatorsChange={(options) => updateSetting('bossHealthIndicators', options)}
-            colosseumHelperEnabled={colosseumHelperEnabled}
-            onColosseumHelperToggle={() => updateSetting('colosseumHelperEnabled', !colosseumHelperEnabled)}
-            colosseumHelper={colosseumHelper}
-            onColosseumHelperChange={(options) => updateSetting('colosseumHelper', options)}
-            consumableCooldownsEnabled={consumableCooldownsEnabled}
-            onConsumableCooldownsToggle={() => updateSetting('consumableCooldownsEnabled', !consumableCooldownsEnabled)}
-            consumableCooldowns={consumableCooldowns}
-            onConsumableCooldownsChange={(options) => updateSetting('consumableCooldowns', options)}
-            monsterHpPercentageEnabled={monsterHpPercentageEnabled}
-            onMonsterHpPercentageToggle={() =>
-              updateSetting('monsterHpPercentageEnabled', !monsterHpPercentageEnabled)
-            }
-            monsterHpPercentage={monsterHpPercentage}
-            onMonsterHpPercentageChange={(options) => updateSetting('monsterHpPercentage', options)}
-            pathMarkerEnabled={pathMarkerEnabled}
-            onPathMarkerToggle={() => updateSetting('pathMarkerEnabled', !pathMarkerEnabled)}
-            pathMarker={pathMarker}
-            onPathMarkerChange={(options) => updateSetting('pathMarker', options)}
-            quickPrayerPreviewEnabled={quickPrayerPreviewEnabled}
-            onQuickPrayerPreviewToggle={() => updateSetting('quickPrayerPreviewEnabled', !quickPrayerPreviewEnabled)}
-            radiusMarkersEnabled={radiusMarkersEnabled}
-            onRadiusMarkersToggle={() => updateSetting('radiusMarkersEnabled', !radiusMarkersEnabled)}
-            radiusMarkers={radiusMarkers}
-            onRadiusMarkersChange={(options) => updateSetting('radiusMarkers', options)}
-            specRegenTimerEnabled={specRegenTimerEnabled}
-            onSpecRegenTimerToggle={() => updateSetting('specRegenTimerEnabled', !specRegenTimerEnabled)}
-            specRegenTimer={specRegenTimer}
-            onSpecRegenTimerChange={(options) => updateSetting('specRegenTimer', options)}
-            spellReminderEnabled={spellReminderEnabled}
-            onSpellReminderToggle={() => updateSetting('spellReminderEnabled', !spellReminderEnabled)}
-            spellReminder={spellReminder}
-            onSpellReminderChange={(options) => updateSetting('spellReminder', options)}
-            targetTrueTileEnabled={targetTrueTileEnabled}
-            onTargetTrueTileToggle={() => updateSetting('targetTrueTileEnabled', !targetTrueTileEnabled)}
-            targetTrueTile={targetTrueTile}
-            onTargetTrueTileChange={(options) => updateSetting('targetTrueTile', options)}
-            statusBarsEnabled={statusBarsEnabled}
-            onStatusBarsToggle={() => updateSetting('statusBarsEnabled', !statusBarsEnabled)}
-            statusBarsShowValues={statusBarsShowValues}
-            onStatusBarsShowValuesToggle={() => updateSetting('statusBarsShowValues', !statusBarsShowValues)}
-            entityHiderEnabled={entityHiderEnabled}
-            onEntityHiderToggle={() => updatePluginSetting('entityHiderEnabled', !entityHiderEnabled)}
-            entityHider={entityHider}
-            onEntityHiderOptionToggle={(option) =>
-              updatePluginSetting('entityHider', { ...entityHider, [option]: !entityHider[option] })
-            }
-            tzhaarHpTrackerEnabled={tzhaarHpTrackerEnabled}
-            annoyanceMuteEnabled={annoyanceMuteEnabled}
-            onAnnoyanceMuteToggle={() => updateSetting('annoyanceMuteEnabled', !annoyanceMuteEnabled)}
-            tobMistakesEnabled={tobMistakesEnabled}
-            onTobMistakesToggle={() => updatePluginSetting('tobMistakesEnabled', !tobMistakesEnabled)}
-            onTzhaarHpTrackerToggle={() => updatePluginSetting('tzhaarHpTrackerEnabled', !tzhaarHpTrackerEnabled)}
-            tzhaarHpTracker={tzhaarHpTracker}
-            onTzhaarHpTrackerChange={(options) => updatePluginSetting('tzhaarHpTracker', options)}
-            infernoAdditionsEnabled={infernoAdditionsEnabled}
-            onInfernoAdditionsToggle={() => updatePluginSetting('infernoAdditionsEnabled', !infernoAdditionsEnabled)}
-            infernoAdditions={infernoAdditions}
-            onInfernoAdditionsChange={(options) => updatePluginSetting('infernoAdditions', options)}
-            colosseumAdditionsEnabled={colosseumAdditionsEnabled}
-            onColosseumAdditionsToggle={() =>
-              updatePluginSetting('colosseumAdditionsEnabled', !colosseumAdditionsEnabled)
-            }
-            colosseumAdditions={colosseumAdditions}
-            onColosseumAdditionsChange={(options) => updatePluginSetting('colosseumAdditions', options)}
-            leviathanAdditionsEnabled={leviathanAdditionsEnabled}
-            onLeviathanAdditionsToggle={() =>
-              updatePluginSetting('leviathanAdditionsEnabled', !leviathanAdditionsEnabled)
-            }
-            leviathanAdditions={leviathanAdditions}
-            onLeviathanAdditionsChange={(options) => updatePluginSetting('leviathanAdditions', options)}
-            vardorvisAdditionsEnabled={vardorvisAdditionsEnabled}
-            onVardorvisAdditionsToggle={() =>
-              updatePluginSetting('vardorvisAdditionsEnabled', !vardorvisAdditionsEnabled)
-            }
-            vardorvisAdditions={vardorvisAdditions}
-            onVardorvisAdditionsChange={(options) => updatePluginSetting('vardorvisAdditions', options)}
-            uiScale={uiScale}
-            stretchedModePluginEnabled={stretchedModePluginEnabled}
-            onStretchedModePluginToggle={() =>
-              updateLayoutSetting('stretchedModePluginEnabled', !stretchedModePluginEnabled)
-            }
-            autoOverlayScaleEnabled={autoOverlayScaleEnabled}
-            onAutoOverlayScaleToggle={() => updateLayoutSetting('autoOverlayScaleEnabled', !autoOverlayScaleEnabled)}
-            onUiScaleChange={layoutReadOnly ? ignoreMarkerEdit : handleUiScaleSettingChange}
-            fixedLayoutScale={fixedLayoutScale}
-            onFixedLayoutScaleChange={(next) => updateLayoutSetting('fixedLayoutScale', next)}
-            fixedLayoutIntegerScaling={fixedLayoutIntegerScaling}
-            onFixedLayoutIntegerScalingChange={(next) => updateLayoutSetting('fixedLayoutIntegerScaling', next)}
-            customMenuSwapsEnabled={customMenuSwapsEnabled}
-            onCustomMenuSwapsToggle={() => updateSetting('customMenuSwapsEnabled', !customMenuSwapsEnabled)}
-            customMenuSwaps={customMenuSwaps}
-            onCustomMenuSwapsChange={(rules) => updateSetting('customMenuSwaps', rules)}
-            fixedLayout={frameClientLayoutMode === 'fixed'}
-            mobileLayout={frameClientLayoutMode === 'mobile'}
-            compactOrbsEnabled={effectiveCompactOrbsEnabled}
-            onCompactOrbsToggle={() => updateLayoutSetting('compactOrbsEnabled', !effectiveCompactOrbsEnabled)}
-            compactOrbsLayout={effectiveCompactOrbsLayout}
-            onCompactOrbsLayoutChange={(layout) => updateLayoutSetting('compactOrbsLayout', layout)}
-            compactOrbsOrder={effectiveCompactOrbsOrder}
-            onCompactOrbsOrderChange={(order) => updateLayoutSetting('compactOrbsOrder', order)}
-            showInventoryTags={shownInventoryTagState.showTags}
-            onToggleShowInventoryTags={shownInventoryTagState.toggleShowTags}
-            inventoryTagCount={Object.keys(shownInventoryTagState.tags).length}
-            onClearAllInventoryTags={shownInventoryTagState.clearAll}
-            availablePresets={getPresetsForEncounter(activeEncounterKind)}
-            activePresetIds={activePresetIds}
-            onTogglePreset={markerEdits.togglePreset}
-            onDeactivateAllPresets={() =>
-              markersReadOnly
-                ? undefined
-                : deactivateAllPresets(getPresetsForEncounter(activeEncounterKind).map((p) => p.id))
-            }
+                setTimer={
+                  isEncounterPluginShown('setTimer', settledEncounterKind)
+                    ? {
+                        enabled: activeMechanicsConfig.zukSetTimer === true,
+                        onToggle: () => {
+                          if (replay.replayMode) return;
+                          handleMechanicsConfigChange({
+                            ...activeMechanicsConfig,
+                            zukSetTimer: activeMechanicsConfig.zukSetTimer !== true,
+                          });
+                        },
+                      }
+                    : undefined
+                }
+                tileIndicatorsEnabled={shownTileIndicatorState.enabled}
+                onTileIndicatorsToggle={shownTileIndicatorState.toggleEnabled}
+                tileIndicatorConfig={shownTileIndicatorState.config}
+                onTileIndicatorStyleChange={shownTileIndicatorState.updateTileStyle}
+                showTickCounter={showTickCounter}
+                onShowTickCounterToggle={() => updatePluginSetting('showTickCounter', !showTickCounter)}
+                showTickCounterOverhead={showTickCounterOverhead}
+                onShowTickCounterOverheadToggle={() =>
+                  updatePluginSetting('showTickCounterOverhead', !showTickCounterOverhead)
+                }
+                tickCounterAbovePrayerIcon={tickCounterAbovePrayerIcon}
+                onTickCounterAbovePrayerIconToggle={() =>
+                  updatePluginSetting('tickCounterAbovePrayerIcon', !tickCounterAbovePrayerIcon)
+                }
+                showTickCounterInfobox={showTickCounterInfobox}
+                onShowTickCounterInfoboxToggle={() =>
+                  updatePluginSetting('showTickCounterInfobox', !showTickCounterInfobox)
+                }
+                tickCounterMax={tickCounterMax}
+                onTickCounterMaxChange={(v) => updatePluginSetting('tickCounterMax', v)}
+                tickCounterFontSize={tickCounterFontSize}
+                onTickCounterFontSizeChange={(v) => updatePluginSetting('tickCounterFontSize', v)}
+                tickCounterColors={tickCounterColors}
+                onTickCounterColorsChange={(v) => updatePluginSetting('tickCounterColors', v)}
+                tickCounterOffsetX={tickCounterOffsetX}
+                tickCounterOffsetY={tickCounterOffsetY}
+                onTickCounterOffsetChange={(axis, v) =>
+                  updatePluginSetting(axis === 'x' ? 'tickCounterOffsetX' : 'tickCounterOffsetY', v)
+                }
+                showNpcClickbox={showNpcClickbox}
+                onShowNpcClickboxToggle={() => updateSetting('showNpcClickbox', !showNpcClickbox)}
+                npcAttackTimerMetronomeEnabled={npcAttackTimerMetronomeEnabled}
+                onNpcAttackTimerMetronomeToggle={() =>
+                  updatePluginSetting('npcAttackTimerMetronomeEnabled', !npcAttackTimerMetronomeEnabled)
+                }
+                showCoordinates={effectiveShowCoordinates}
+                onShowCoordinatesToggle={() => updateLayoutSetting('showCoordinates', !effectiveShowCoordinates)}
+                showTickTiming={showTickTiming}
+                onShowTickTimingToggle={() => updateSetting('showTickTiming', !showTickTiming)}
+                showDetailedDps={showDetailedDps}
+                onShowDetailedDpsToggle={() => updateSetting('showDetailedDps', !showDetailedDps)}
+                dpsOverlayShowDetails={dpsOverlayShowDetails}
+                onDpsOverlayShowDetailsToggle={() => updateSetting('dpsOverlayShowDetails', !dpsOverlayShowDetails)}
+                showSoundDebug={showSoundDebug}
+                onShowSoundDebugToggle={() => updateSetting('showSoundDebug', !showSoundDebug)}
+                showCameraDebug={showCameraDebug}
+                onShowCameraDebugToggle={() => updateSetting('showCameraDebug', !showCameraDebug)}
+                showModifierKeys={showModifierKeys}
+                onShowModifierKeysToggle={() => updateSetting('showModifierKeys', !showModifierKeys)}
+                hideHardwareAccelWarning={hideHardwareAccelWarning}
+                onHideHardwareAccelWarningToggle={() =>
+                  updateSetting('hideHardwareAccelWarning', !hideHardwareAccelWarning)
+                }
+                encounterDebugFlags={encounterDebugFlags}
+                onSetEncounterDebugFlag={(key, value) => {
+                  setEncounterDebugFlag(key, value);
+                  const settingsKeyMap: Record<string, keyof typeof settings> = {
+                    damageTiles: 'showDamageTiles',
+                    waveTiles: 'showWaveTiles',
+                    fireballDangerTiles: 'showFireballDangerTiles',
+                  };
+                  const settingsKey = settingsKeyMap[key];
+                  if (settingsKey) updateSetting(settingsKey, value);
+                }}
+                encounterDebugSectionTitle={
+                  activeEncounterKind !== 'lobby' ? encounterDescriptor?.displayName : undefined
+                }
+                encounterDebugFlagsInfo={encounterDebugFlagInfos}
+                tileMarkers={markers}
+                showTileMarkers={showMarkers}
+                onToggleShowTileMarkers={markerEdits.toggleShowMarkers}
+                showTileMarkerLabels={showLabels}
+                onToggleShowTileMarkerLabels={markerEdits.toggleShowLabels}
+                tileMarkerWidth={tileMarkerWidth}
+                onTileMarkerWidthChange={markerEdits.setTileMarkerWidth}
+                onRemoveMarker={markerEdits.removeMarker}
+                onClearAllMarkers={markerEdits.clearAllMarkers}
+                lineMarkers={userLineMarkers}
+                showLineMarkers={showLineMarkers}
+                onToggleShowLineMarkers={markerEdits.toggleShowLineMarkers}
+                showLineMarkerLabels={showLineMarkerLabels}
+                onToggleShowLineMarkerLabels={markerEdits.toggleShowLineMarkerLabels}
+                lineMarkerWidth={lineMarkerWidth}
+                onLineMarkerWidthChange={markerEdits.setLineMarkerWidth}
+                availableLinePresets={availableLinePresets}
+                activeLinePresetIds={activeLinePresetIds}
+                onToggleLinePreset={markerEdits.toggleLinePreset}
+                onDeactivateAllLinePresets={markerEdits.deactivateAllLinePresets}
+                onRemoveLineMarker={markerEdits.removeLineMarker}
+                onClearAllLineMarkers={markerEdits.clearAllLineMarkers}
+                onImportLineMarkers={markerEdits.importLineMarkers}
+                lineImportStatus={lineImportStatus ?? undefined}
+                markersReadOnly={markersReadOnly}
+                replaying={replay.replayMode}
+                pluginsReadOnly={pluginsReadOnly}
+                layoutReadOnly={layoutReadOnly}
+                npcHighlights={shownNpcHighlightState.highlights}
+                showNpcHighlights={shownNpcHighlightState.showHighlights}
+                npcHighlightColorMenuEntries={shownNpcHighlightState.colorMenuEntries}
+                onToggleNpcHighlightColorMenuEntries={() =>
+                  shownNpcHighlightState.setColorMenuEntries(!shownNpcHighlightState.colorMenuEntries)
+                }
+                onToggleShowNpcHighlights={() =>
+                  shownNpcHighlightState.setShowHighlights(!shownNpcHighlightState.showHighlights)
+                }
+                onRemoveNpcHighlight={shownNpcHighlightState.removeHighlight}
+                onRemoveAllNpcHighlightsForNpc={shownNpcHighlightState.removeAllForNpc}
+                onClearAllNpcHighlights={shownNpcHighlightState.clearAll}
+                animationSmoothingEnabled={animationSmoothingEnabled}
+                onAnimationSmoothingToggle={() =>
+                  updateSetting('animationSmoothingEnabled', !animationSmoothingEnabled)
+                }
+                antiDragEnabled={antiDragState.enabled}
+                onAntiDragToggle={antiDragState.toggleEnabled}
+                dragOnShiftOnly={antiDragState.onShiftOnly}
+                onDragOnShiftOnlyToggle={() => antiDragState.setOnShiftOnly(!antiDragState.onShiftOnly)}
+                antiDragDelay={antiDragState.dragDelay}
+                onAntiDragDelayChange={antiDragState.setDragDelay}
+                antiDragCtrlToDrag={antiDragState.ctrlToDrag}
+                onAntiDragCtrlToDragToggle={() => antiDragState.setCtrlToDrag(!antiDragState.ctrlToDrag)}
+                xpDropsEnabled={xpDropState.enabled}
+                onXpDropsToggle={xpDropState.toggleEnabled}
+                xpDropsShowPredictedHit={xpDropState.showPredictedHit}
+                onXpDropsPredictedHitToggle={xpDropState.togglePredictedHit}
+                xpDropsGrouped={xpDropState.grouped}
+                onXpDropsGroupedToggle={xpDropState.toggleGrouped}
+                xpDropsShowIcons={xpDropState.showIcons}
+                onXpDropsShowIconsToggle={xpDropState.toggleIcons}
+                xpDropsOnTarget={xpDropState.onTarget}
+                onXpDropsOnTargetToggle={xpDropState.toggleOnTarget}
+                xpDropsOffsetX={xpDropState.offsetX}
+                xpDropsOffsetY={xpDropState.offsetY}
+                onXpDropsOffsetChange={xpDropState.setOffset}
+                xpDropsSpeed={xpDropState.speed}
+                onXpDropsSpeedChange={xpDropState.setSpeed}
+                bossHealthBarEnabled={bossHealthBarState.enabled}
+                onBossHealthBarToggle={bossHealthBarState.toggleEnabled}
+                bossHealthBarShowName={bossHealthBarState.showName}
+                onBossHealthBarShowNameToggle={bossHealthBarState.toggleName}
+                bossHealthBarShowValues={bossHealthBarState.showValues}
+                onBossHealthBarShowValuesToggle={bossHealthBarState.toggleValues}
+                bossHealthBarShowPercentage={bossHealthBarState.showPercentage}
+                onBossHealthBarShowPercentageToggle={bossHealthBarState.togglePercentage}
+                cameraPluginEnabled={cameraPluginEnabled}
+                onCameraPluginToggle={() => updateSetting('cameraPluginEnabled', !cameraPluginEnabled)}
+                cameraVerticalCamera={cameraVerticalCamera}
+                onCameraVerticalCameraToggle={() => updateSetting('cameraVerticalCamera', !cameraVerticalCamera)}
+                cameraInvertYaw={cameraInvertYaw}
+                onCameraInvertYawToggle={() => updateSetting('cameraInvertYaw', !cameraInvertYaw)}
+                cameraInvertPitch={cameraInvertPitch}
+                onCameraInvertPitchToggle={() => updateSetting('cameraInvertPitch', !cameraInvertPitch)}
+                cameraInnerZoomLevel={cameraInnerZoomLevel}
+                onCameraInnerZoomLevelChange={(value) => updateSetting('cameraInnerZoomLevel', value)}
+                cameraOuterZoomLimit={cameraOuterZoomLimit}
+                onCameraOuterZoomLimitChange={(v) => updateSetting('cameraOuterZoomLimit', v)}
+                cameraSpeed={cameraSpeed}
+                onCameraSpeedChange={(v) => updateSetting('cameraSpeed', v)}
+                cameraDragSpeed={cameraDragSpeed}
+                onCameraDragSpeedChange={(v) => updateSetting('cameraDragSpeed', v)}
+                cameraRightClickMovesCamera={cameraRightClickMovesCamera}
+                onCameraRightClickMovesCameraToggle={() =>
+                  updateSetting('cameraRightClickMovesCamera', !cameraRightClickMovesCamera)
+                }
+                cameraZoomIncrement={cameraZoomIncrement}
+                onCameraZoomIncrementChange={(v) => updateSetting('cameraZoomIncrement', v)}
+                attackTimerMetronomeEnabled={attackTimerMetronomeEnabled}
+                onAttackTimerMetronomeToggle={() =>
+                  updatePluginSetting('attackTimerMetronomeEnabled', !attackTimerMetronomeEnabled)
+                }
+                attackTimerMetronomeShowBar={attackTimerMetronomeShowBar}
+                onAttackTimerMetronomeShowBarToggle={() =>
+                  updatePluginSetting('attackTimerMetronomeShowBar', !attackTimerMetronomeShowBar)
+                }
+                attackTimerMetronomeShowTicks={attackTimerMetronomeShowTicks}
+                onAttackTimerMetronomeShowTicksToggle={() =>
+                  updatePluginSetting('attackTimerMetronomeShowTicks', !attackTimerMetronomeShowTicks)
+                }
+                attackTimerMetronomeFontSize={attackTimerMetronomeFontSize}
+                onAttackTimerMetronomeFontSizeChange={(v) => updatePluginSetting('attackTimerMetronomeFontSize', v)}
+                attackTimerMetronomeAbovePrayerIcon={attackTimerMetronomeAbovePrayerIcon}
+                onAttackTimerMetronomeAbovePrayerIconToggle={() =>
+                  updatePluginSetting('attackTimerMetronomeAbovePrayerIcon', !attackTimerMetronomeAbovePrayerIcon)
+                }
+                attackTimerMetronomeOffsetX={attackTimerMetronomeOffsetX}
+                attackTimerMetronomeOffsetY={attackTimerMetronomeOffsetY}
+                onAttackTimerMetronomeOffsetChange={(axis, v) =>
+                  updatePluginSetting(axis === 'x' ? 'attackTimerMetronomeOffsetX' : 'attackTimerMetronomeOffsetY', v)
+                }
+                instantInventoryEnabled={instantInventoryEnabled}
+                onInstantInventoryToggle={() => updateSetting('instantInventoryEnabled', !instantInventoryEnabled)}
+                instantPrayerEnabled={instantPrayerEnabled}
+                onInstantPrayerToggle={() => updateSetting('instantPrayerEnabled', !instantPrayerEnabled)}
+                prayerEnabled={prayerEnabled}
+                onPrayerToggle={() => updateSetting('prayerEnabled', !prayerEnabled)}
+                prayerFlickOrbEnabled={prayerFlickOrbEnabled}
+                onPrayerFlickOrbToggle={() => updateSetting('prayerFlickOrbEnabled', !prayerFlickOrbEnabled)}
+                prayerFlickAlwaysOn={prayerFlickAlwaysOn}
+                onPrayerFlickAlwaysOnToggle={() => updateSetting('prayerFlickAlwaysOn', !prayerFlickAlwaysOn)}
+                prayerFlickEnabled={prayerFlickEnabled}
+                onPrayerFlickToggle={() => {
+                  if (!replay.replayMode) updateSetting('prayerFlickEnabled', !prayerFlickEnabled);
+                }}
+                tickAudioMetronomeEnabled={tickAudioMetronomeEnabled}
+                onTickAudioMetronomeToggle={() =>
+                  updateSetting('tickAudioMetronomeEnabled', !tickAudioMetronomeEnabled)
+                }
+                tickAudioMetronomeTock={tickAudioMetronomeTock}
+                onTickAudioMetronomeTockToggle={() => updateSetting('tickAudioMetronomeTock', !tickAudioMetronomeTock)}
+                tickAudioMetronomeVolume={tickAudioMetronomeVolume}
+                onTickAudioMetronomeVolumeChange={(volume) => updateSetting('tickAudioMetronomeVolume', volume)}
+                visualTicksEnabled={visualTicksEnabled}
+                onVisualTicksToggle={() => updateSetting('visualTicksEnabled', !visualTicksEnabled)}
+                visualTicks={visualTicks}
+                onVisualTicksChange={(options) => updateSetting('visualTicks', options)}
+                tileGridEnabled={tileGridEnabled}
+                onTileGridToggle={() => updatePluginSetting('tileGridEnabled', !tileGridEnabled)}
+                tileGridColor={tileGridColor}
+                onTileGridColorChange={(color) => updatePluginSetting('tileGridColor', color)}
+                tileGridOpacity={tileGridOpacity}
+                onTileGridOpacityChange={(opacity) => updatePluginSetting('tileGridOpacity', opacity)}
+                tileGridWidth={tileGridWidth}
+                onTileGridWidthChange={(width) => updatePluginSetting('tileGridWidth', width)}
+                dynamicLineOfSightEnabled={dynamicLineOfSightEnabled}
+                onDynamicLineOfSightToggle={() =>
+                  updateSetting('dynamicLineOfSightEnabled', !dynamicLineOfSightEnabled)
+                }
+                dynamicLineOfSight={dynamicLineOfSight}
+                onDynamicLineOfSightChange={(options) => updateSetting('dynamicLineOfSight', options)}
+                bossHealthIndicatorsEnabled={bossHealthIndicatorsEnabled}
+                onBossHealthIndicatorsToggle={() =>
+                  updateSetting('bossHealthIndicatorsEnabled', !bossHealthIndicatorsEnabled)
+                }
+                bossHealthIndicators={bossHealthIndicators}
+                onBossHealthIndicatorsChange={(options) => updateSetting('bossHealthIndicators', options)}
+                colosseumHelperEnabled={colosseumHelperEnabled}
+                onColosseumHelperToggle={() => updateSetting('colosseumHelperEnabled', !colosseumHelperEnabled)}
+                colosseumHelper={colosseumHelper}
+                onColosseumHelperChange={(options) => updateSetting('colosseumHelper', options)}
+                consumableCooldownsEnabled={consumableCooldownsEnabled}
+                onConsumableCooldownsToggle={() =>
+                  updateSetting('consumableCooldownsEnabled', !consumableCooldownsEnabled)
+                }
+                consumableCooldowns={consumableCooldowns}
+                onConsumableCooldownsChange={(options) => updateSetting('consumableCooldowns', options)}
+                monsterHpPercentageEnabled={monsterHpPercentageEnabled}
+                onMonsterHpPercentageToggle={() =>
+                  updateSetting('monsterHpPercentageEnabled', !monsterHpPercentageEnabled)
+                }
+                monsterHpPercentage={monsterHpPercentage}
+                onMonsterHpPercentageChange={(options) => updateSetting('monsterHpPercentage', options)}
+                pathMarkerEnabled={pathMarkerEnabled}
+                onPathMarkerToggle={() => updateSetting('pathMarkerEnabled', !pathMarkerEnabled)}
+                pathMarker={pathMarker}
+                onPathMarkerChange={(options) => updateSetting('pathMarker', options)}
+                quickPrayerPreviewEnabled={quickPrayerPreviewEnabled}
+                onQuickPrayerPreviewToggle={() =>
+                  updateSetting('quickPrayerPreviewEnabled', !quickPrayerPreviewEnabled)
+                }
+                radiusMarkersEnabled={radiusMarkersEnabled}
+                onRadiusMarkersToggle={() => updateSetting('radiusMarkersEnabled', !radiusMarkersEnabled)}
+                radiusMarkers={radiusMarkers}
+                onRadiusMarkersChange={(options) => updateSetting('radiusMarkers', options)}
+                specRegenTimerEnabled={specRegenTimerEnabled}
+                onSpecRegenTimerToggle={() => updateSetting('specRegenTimerEnabled', !specRegenTimerEnabled)}
+                specRegenTimer={specRegenTimer}
+                onSpecRegenTimerChange={(options) => updateSetting('specRegenTimer', options)}
+                spellReminderEnabled={spellReminderEnabled}
+                onSpellReminderToggle={() => updateSetting('spellReminderEnabled', !spellReminderEnabled)}
+                spellReminder={spellReminder}
+                onSpellReminderChange={(options) => updateSetting('spellReminder', options)}
+                targetTrueTileEnabled={targetTrueTileEnabled}
+                onTargetTrueTileToggle={() => updateSetting('targetTrueTileEnabled', !targetTrueTileEnabled)}
+                targetTrueTile={targetTrueTile}
+                onTargetTrueTileChange={(options) => updateSetting('targetTrueTile', options)}
+                statusBarsEnabled={statusBarsEnabled}
+                onStatusBarsToggle={() => updateSetting('statusBarsEnabled', !statusBarsEnabled)}
+                statusBarsShowValues={statusBarsShowValues}
+                onStatusBarsShowValuesToggle={() => updateSetting('statusBarsShowValues', !statusBarsShowValues)}
+                entityHiderEnabled={entityHiderEnabled}
+                onEntityHiderToggle={() => updatePluginSetting('entityHiderEnabled', !entityHiderEnabled)}
+                entityHider={entityHider}
+                onEntityHiderOptionToggle={(option) =>
+                  updatePluginSetting('entityHider', { ...entityHider, [option]: !entityHider[option] })
+                }
+                tzhaarHpTrackerEnabled={tzhaarHpTrackerEnabled}
+                annoyanceMuteEnabled={annoyanceMuteEnabled}
+                onAnnoyanceMuteToggle={() => updateSetting('annoyanceMuteEnabled', !annoyanceMuteEnabled)}
+                tobMistakesEnabled={tobMistakesEnabled}
+                onTobMistakesToggle={() => updatePluginSetting('tobMistakesEnabled', !tobMistakesEnabled)}
+                onTzhaarHpTrackerToggle={() => updatePluginSetting('tzhaarHpTrackerEnabled', !tzhaarHpTrackerEnabled)}
+                tzhaarHpTracker={tzhaarHpTracker}
+                onTzhaarHpTrackerChange={(options) => updatePluginSetting('tzhaarHpTracker', options)}
+                infernoAdditionsEnabled={infernoAdditionsEnabled}
+                onInfernoAdditionsToggle={() =>
+                  updatePluginSetting('infernoAdditionsEnabled', !infernoAdditionsEnabled)
+                }
+                infernoAdditions={infernoAdditions}
+                onInfernoAdditionsChange={(options) => updatePluginSetting('infernoAdditions', options)}
+                colosseumAdditionsEnabled={colosseumAdditionsEnabled}
+                onColosseumAdditionsToggle={() =>
+                  updatePluginSetting('colosseumAdditionsEnabled', !colosseumAdditionsEnabled)
+                }
+                colosseumAdditions={colosseumAdditions}
+                onColosseumAdditionsChange={(options) => updatePluginSetting('colosseumAdditions', options)}
+                leviathanAdditionsEnabled={leviathanAdditionsEnabled}
+                onLeviathanAdditionsToggle={() =>
+                  updatePluginSetting('leviathanAdditionsEnabled', !leviathanAdditionsEnabled)
+                }
+                leviathanAdditions={leviathanAdditions}
+                onLeviathanAdditionsChange={(options) => updatePluginSetting('leviathanAdditions', options)}
+                vardorvisAdditionsEnabled={vardorvisAdditionsEnabled}
+                onVardorvisAdditionsToggle={() =>
+                  updatePluginSetting('vardorvisAdditionsEnabled', !vardorvisAdditionsEnabled)
+                }
+                vardorvisAdditions={vardorvisAdditions}
+                onVardorvisAdditionsChange={(options) => updatePluginSetting('vardorvisAdditions', options)}
+                uiScale={uiScale}
+                stretchedModePluginEnabled={stretchedModePluginEnabled}
+                onStretchedModePluginToggle={() =>
+                  updateLayoutSetting('stretchedModePluginEnabled', !stretchedModePluginEnabled)
+                }
+                autoOverlayScaleEnabled={autoOverlayScaleEnabled}
+                onAutoOverlayScaleToggle={() =>
+                  updateLayoutSetting('autoOverlayScaleEnabled', !autoOverlayScaleEnabled)
+                }
+                onUiScaleChange={layoutReadOnly ? ignoreMarkerEdit : handleUiScaleSettingChange}
+                fixedLayoutScale={fixedLayoutScale}
+                onFixedLayoutScaleChange={(next) => updateLayoutSetting('fixedLayoutScale', next)}
+                fixedLayoutIntegerScaling={fixedLayoutIntegerScaling}
+                onFixedLayoutIntegerScalingChange={(next) => updateLayoutSetting('fixedLayoutIntegerScaling', next)}
+                customMenuSwapsEnabled={customMenuSwapsEnabled}
+                onCustomMenuSwapsToggle={() => updateSetting('customMenuSwapsEnabled', !customMenuSwapsEnabled)}
+                customMenuSwaps={customMenuSwaps}
+                onCustomMenuSwapsChange={(rules) => updateSetting('customMenuSwaps', rules)}
+                fixedLayout={frameClientLayoutMode === 'fixed'}
+                mobileLayout={frameClientLayoutMode === 'mobile'}
+                compactOrbsEnabled={effectiveCompactOrbsEnabled}
+                onCompactOrbsToggle={() => updateLayoutSetting('compactOrbsEnabled', !effectiveCompactOrbsEnabled)}
+                compactOrbsLayout={effectiveCompactOrbsLayout}
+                onCompactOrbsLayoutChange={(layout) => updateLayoutSetting('compactOrbsLayout', layout)}
+                compactOrbsOrder={effectiveCompactOrbsOrder}
+                onCompactOrbsOrderChange={(order) => updateLayoutSetting('compactOrbsOrder', order)}
+                showInventoryTags={shownInventoryTagState.showTags}
+                onToggleShowInventoryTags={shownInventoryTagState.toggleShowTags}
+                inventoryTagCount={Object.keys(shownInventoryTagState.tags).length}
+                onClearAllInventoryTags={shownInventoryTagState.clearAll}
+                availablePresets={getPresetsForEncounter(activeEncounterKind)}
+                activePresetIds={activePresetIds}
+                onTogglePreset={markerEdits.togglePreset}
+                onDeactivateAllPresets={() =>
+                  markersReadOnly
+                    ? undefined
+                    : deactivateAllPresets(getPresetsForEncounter(activeEncounterKind).map((p) => p.id))
+                }
                 onImportMarkers={markerEdits.importMarkers}
                 onExportMarkers={handleExportMarkers}
                 onExportPreset={handleExportPreset}
@@ -5106,7 +5124,9 @@ function AppShell({ devHarness, runeliteShell }: { devHarness?: DevHarnessBoot; 
       onToggleTab={toggleRuneliteTab}
       onToggleSidebarVisible={toggleRuneliteSidebarVisible}
       onToggleLastPanel={toggleRuneliteLastPanel}
-      encounterTitle={sceneState.kind === 'encounter' ? (encounterDescriptor?.displayName ?? activeEncounterKind) : null}
+      encounterTitle={
+        sceneState.kind === 'encounter' ? (encounterDescriptor?.displayName ?? activeEncounterKind) : null
+      }
       hasRecording={effectiveReplay.controlProps.hasRecording}
       isReplaying={replay.replayMode}
       clientPaneRef={runeliteClientPaneRef}

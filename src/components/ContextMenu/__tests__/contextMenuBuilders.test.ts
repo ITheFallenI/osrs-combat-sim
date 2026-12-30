@@ -19,6 +19,7 @@ import {
   type InventoryTagMenuContext,
   type LineMarkerContext,
   type NpcHighlightMenuContext,
+  type NpcPracticeMenuContext,
   type PickedNpc,
   type Ray3D,
   rayFindInteractiveLoc,
@@ -1098,5 +1099,55 @@ describe('buildViewportContextMenu NPC stacking', () => {
       target: '*Example  (level-20)',
       targetColor: '#00FFFF',
     });
+  });
+
+  it('adds Instant kill and Despawn below Examine and out of left-click swaps for attackable NPCs', () => {
+    const onKillNpc = vi.fn<(actorId: string) => void>();
+    const onDespawnNpc = vi.fn<(actorId: string) => void>();
+    const npcPracticeContext: NpcPracticeMenuContext = {
+      canKillNpc: (actorId) => actorId === ZEK.actorId,
+      canDespawnNpc: () => true,
+      onKillNpc,
+      onDespawnNpc,
+    };
+    const byId: Record<number, NpcType> = {
+      7705: npcType(7705, ZEK_SPEC.name, ZEK_SPEC.combatLevel, ZEK_SPEC.actions),
+      7704: npcType(7704, XIL_SPEC.name, XIL_SPEC.combatLevel, XIL_SPEC.actions),
+      7707: npcType(7707, 'Ancestral Glyph', 0, []),
+    };
+    const glyph: PickedNpc = { actorId: 'glyph-1', npcTypeId: 7707, position: STACK_TILE, distance: 2 };
+    const inputs = {
+      tile: STACK_TILE,
+      entityContext: { npcTypeLoader: loaderFor(byId), pickNpcs: () => [glyph, ZEK, XIL] },
+      ray: STACK_RAY,
+      screenPx: STACK_SCREEN_PX,
+      npcPracticeContext,
+    };
+    const content = buildViewportContextMenu(inputs);
+    const order = content?.entries.map((entry) => `${entry.action}:${entry.target ?? ''}`) ?? [];
+
+    expect(order).toEqual([
+      'Attack:Jal-Zek  (level-490)',
+      'Attack:Jal-Xil  (level-370)',
+      'Walk here:',
+      'Examine:Ancestral Glyph',
+      'Examine:Jal-Zek  (level-490)',
+      'Examine:Jal-Xil  (level-370)',
+      'Instant kill:Jal-Zek  (level-490)',
+      'Despawn:Jal-Zek  (level-490)',
+      'Despawn:Jal-Xil  (level-370)',
+      'Cancel:',
+    ]);
+
+    content?.entries.find((entry) => entry.action === 'Instant kill')?.onClick?.();
+    content?.entries.find((entry) => entry.action === 'Despawn' && entry.target?.includes('Jal-Xil'))?.onClick?.();
+    expect(onKillNpc).toHaveBeenCalledTimes(1);
+    expect(onKillNpc).toHaveBeenCalledWith(ZEK.actorId);
+    expect(onDespawnNpc).toHaveBeenCalledTimes(1);
+    expect(onDespawnNpc).toHaveBeenCalledWith(XIL.actorId);
+
+    // Custom Menu Swaps must never promote practice Instant kill / Despawn onto left-click.
+    const swaps = parseCustomMenuSwaps('Instant kill,*\nDespawn,*');
+    expect(resolveViewportLeftClickSwap({ ...inputs, customMenuSwaps: swaps })).toBeNull();
   });
 });

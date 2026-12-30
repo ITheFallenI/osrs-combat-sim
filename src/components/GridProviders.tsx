@@ -20,18 +20,18 @@ import { useSeedBossHighlights } from '../hooks/useSeedBossHighlights';
 import type { UseSimulationWiringReturn } from '../hooks/useSimulationWiring';
 import type { FightStartCountdownPhase } from '../render/graphics/sceneObjectTypes';
 import { getEncounterRenderConfig } from '../render/scene/encounterRenderConfig';
-import type { LineMarker, TileEdgeRef } from '../types/lineMarkers';
-import { type SceneNpcHighlight, sceneNpcHighlights } from '../types/npcHighlight';
-import type { PlayerConfig } from '../types/player';
-import type { SetupContextControls } from '../types/setupContext';
-import type { MechanicsConfig, PrayerType, SimulationState } from '../types/simulation';
 import type { BossHealthIndicatorsOptions } from '../types/bossHealthIndicators';
 import type { ColosseumHelperOptions } from '../types/colosseumHelper';
 import type { ConsumableCooldownsOptions } from '../types/consumableCooldowns';
 import type { DynamicLineOfSightOptions } from '../types/dynamicLineOfSight';
+import type { LineMarker, TileEdgeRef } from '../types/lineMarkers';
 import type { MonsterHpPercentageOptions } from '../types/monsterHpPercentage';
+import { type SceneNpcHighlight, sceneNpcHighlights } from '../types/npcHighlight';
 import type { PathMarkerOptions } from '../types/pathMarker';
+import type { PlayerConfig } from '../types/player';
 import type { RadiusMarkersOptions } from '../types/radiusMarkers';
+import type { SetupContextControls } from '../types/setupContext';
+import type { MechanicsConfig, PrayerType, SimulationState } from '../types/simulation';
 import type { SpecRegenTimerOptions } from '../types/specRegenTimer';
 import type { SpellReminderOptions } from '../types/spellReminder';
 import type { TargetTrueTileOptions } from '../types/targetTrueTile';
@@ -105,6 +105,8 @@ interface GridProvidersSimulationProps {
   /** Enter a kind fresh, as the encounter picker's Enter does. */
   handleSetBossHp: (hp: number) => void;
   handleApplyBossHpPreset: ApplyBossHpPreset;
+  handleKillNpc?: (actorId: string) => void;
+  handleDespawnNpc?: (actorId: string) => void;
   handleUnequipSlot: (slot: string) => void;
   handleUnequipAmmo: UseSimulationWiringReturn['handleUnequipAmmo'];
   handleUseItem: UseSimulationWiringReturn['handleUseItem'];
@@ -360,6 +362,8 @@ export function GridProviders({
     handleExecuteEncounterCommand,
     handleSetBossHp,
     handleApplyBossHpPreset,
+    handleKillNpc,
+    handleDespawnNpc,
     handleUnequipSlot,
     handleUnequipAmmo,
     handleUseItem,
@@ -670,6 +674,8 @@ export function GridProviders({
       onExecuteEncounterCommand: handleExecuteEncounterCommand,
       onSetBossHp: handleSetBossHp,
       onApplyBossHpPreset: handleApplyBossHpPreset,
+      onKillNpc: handleKillNpc,
+      onDespawnNpc: handleDespawnNpc,
       onUnequipSlot: handleUnequipSlot,
       onUnequipAmmo: handleUnequipAmmo,
       onUnmarkTile: (tile) => removeMarker(tile[0], tile[1]),
@@ -791,6 +797,8 @@ export function GridProviders({
       handleExecuteEncounterCommand,
       handleSetBossHp,
       handleApplyBossHpPreset,
+      handleKillNpc,
+      handleDespawnNpc,
       handleUnequipSlot,
       handleUnequipAmmo,
       handleUseItem,

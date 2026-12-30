@@ -666,6 +666,11 @@
   gap: 6px;
 }
 
+.rl-solver-head .rl-scenario-select {
+  min-width: 0;
+  flex: 1;
+}
+
 .rl-solver-head {
   display: flex;
   align-items: center;
@@ -681,6 +686,7 @@
 }
 
 .rl-solver-plan-btn {
+  min-width: 0;
   display: flex;
   flex-direction: column;
   gap: 2px;
@@ -704,6 +710,7 @@
 }
 
 .rl-solver-plan-btn__head {
+  width: 100%;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -741,6 +748,11 @@
 .rl-solver-badge--clean_offtick {
   background: #1b3640;
   color: #64e8ff;
+}
+
+.rl-solver-badge--warn {
+  background: #3d2e17;
+  color: #f3b856;
 }
 
 .rl-solver-badge--clash {
@@ -794,7 +806,7 @@
 .rl-solver-row__tick {
   color: #f0b84c;
   font-weight: 700;
-  width: 28px;
+  width: 36px;
   flex-shrink: 0;
 }
 

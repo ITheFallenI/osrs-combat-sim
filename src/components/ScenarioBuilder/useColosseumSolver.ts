@@ -1,23 +1,37 @@
 import { useEffect, useState } from 'react';
+import type { ObjTypeLoader } from '../../rs/config/objtype/ObjTypeLoader';
 import type { ColosseumSolvePlan, SolverTile } from '../../scenario/colosseumSimulation';
-import { type ColosseumSolveReport, searchColosseum, trySolverMove } from '../../scenario/colosseumSolver';
+import {
+  type ColosseumSolveReport,
+  searchColosseum,
+  searchColosseumRoom,
+  trySolverMove,
+} from '../../scenario/colosseumSolver';
 import type { CustomScenarioConfig } from '../../scenario/customScenario';
 import { OSRS_TICK_MS } from '../../types/simulation';
 
 interface SearchResult {
   input: CustomScenarioConfig;
+  loader?: ObjTypeLoader | null;
   warband: boolean;
   report: ColosseumSolveReport;
 }
 
-export function useColosseumSolver(scenario: CustomScenarioConfig, enabled: boolean) {
-  const [horizon, setHorizon] = useState(28);
-  const [range, setRange] = useState(10);
-  const [warband, setWarband] = useState(true);
+export type SolverPick = 'best' | 'easy' | 'relaxed' | 'route';
+
+export function useColosseumSolver(scenario: CustomScenarioConfig, enabled: boolean, loader?: ObjTypeLoader | null) {
+  const [length, setHorizon] = useState(0);
+  const horizon = length || (loader ? 0 : 28);
+  const fullWave = horizon === 0;
+  const [drillRange, setRange] = useState(10);
+  const range = fullWave ? 10 : drillRange;
+  const [drillWarband, setWarband] = useState(true);
+  const warband = fullWave || drillWarband;
   const [result, setResult] = useState<SearchResult | null>(null);
   const [progress, setProgress] = useState(0);
   const [error, setError] = useState('');
   const [selection, setSelection] = useState(0);
+  const [picked, setPicked] = useState<SolverPick>('best');
   const [edits, setEdits] = useState<ColosseumSolvePlan[]>([]);
   const [tick, setTick] = useState(0);
   const [playing, setPlaying] = useState(false);
@@ -26,12 +40,14 @@ export function useColosseumSolver(scenario: CustomScenarioConfig, enabled: bool
   const report =
     result?.input === scenario &&
     result.warband === warband &&
-    result.report.horizonTicks === horizon &&
+    result.loader === loader &&
+    (result.report.fullWave ? fullWave : result.report.horizonTicks === horizon) &&
     result.report.range === range
       ? result.report
       : null;
   const plan = enabled && report ? (edits.at(-1) ?? report.solutions[selection]) : undefined;
   const frame = plan?.frames[tick];
+  const duration = plan?.frames.length ?? horizon;
 
   useEffect(() => {
     setPlaying(false);
@@ -39,11 +55,15 @@ export function useColosseumSolver(scenario: CustomScenarioConfig, enabled: bool
     if (!enabled || report) return;
     setTick(0);
     setSelection(0);
+    setPicked('best');
     setEdits([]);
     setError('');
     setProgress(0);
     setResult(null);
-    const search = searchColosseum(scenario, horizon, warband, range);
+    const search =
+      fullWave && loader
+        ? searchColosseumRoom(scenario, loader, warband, range)
+        : searchColosseum(scenario, horizon, warband, range);
     // No asynchronous boundary inside a candidate: a cancelled search always leaves the
     // scene's own arena in place. Yield to input between small groups of simulations.
     let timer: number;
@@ -54,7 +74,7 @@ export function useColosseumSolver(scenario: CustomScenarioConfig, enabled: bool
         let step = search.next();
         while (!step.done && performance.now() < end) step = search.next();
         if (step.done) {
-          setResult({ input: scenario, warband, report: step.value });
+          setResult({ input: scenario, loader, warband, report: step.value });
         } else {
           if (performance.now() - lastProgress > 150) {
             setProgress(step.value);
@@ -68,27 +88,29 @@ export function useColosseumSolver(scenario: CustomScenarioConfig, enabled: bool
     }
     timer = window.setTimeout(runBatch, 0);
     return () => window.clearTimeout(timer);
-  }, [enabled, scenario, horizon, warband, report, range]);
+  }, [enabled, scenario, horizon, warband, report, range, loader, fullWave]);
 
   useEffect(() => {
     if (!playing || !plan) return;
-    if (tick >= horizon - 1) {
+    if (tick >= duration - 1) {
       setPlaying(false);
       return;
     }
     const id = window.setTimeout(() => setTick(tick + 1), OSRS_TICK_MS);
     return () => window.clearTimeout(id);
-  }, [playing, tick, horizon, plan]);
+  }, [playing, tick, duration, plan]);
 
   function seek(next: number) {
     setPlaying(false);
-    setTick(Math.max(0, Math.min(next, horizon - 1)));
+    setTick(Math.max(0, Math.min(next, duration - 1)));
   }
 
-  function select(index: number) {
-    seek(0);
+  function select(index: number, nextPick: SolverPick = 'route') {
+    if (index !== selection || edits.length > 0) seek(0);
+    else setPlaying(false);
     setEditing(false);
     setSelection(index);
+    setPicked(nextPick);
     setEdits([]);
   }
 
@@ -107,12 +129,16 @@ export function useColosseumSolver(scenario: CustomScenarioConfig, enabled: bool
     progress,
     error,
     horizon,
+    duration,
+    fullWave,
+    canFight: !!loader,
     setHorizon,
     warband,
     setWarband,
     tick,
     playing,
     editing,
+    picked,
     select,
     range,
     setRange,
@@ -120,7 +146,7 @@ export function useColosseumSolver(scenario: CustomScenarioConfig, enabled: bool
     tryMove,
     togglePlay() {
       setEditing(false);
-      if (tick === horizon - 1) setTick(0);
+      if (tick === duration - 1) setTick(0);
       setPlaying(!playing);
     },
     toggleEditing() {
