@@ -145,22 +145,22 @@ export const COLOSSEUM_SCENARIO_PALETTE: readonly ScenarioNpcCatalogEntry[] = [
     paletteId: 'col_manticore_r',
     kind: 'manticore',
     arena: 'colosseum',
-    label: 'Manticore (Range → Mage → Melee)',
+    label: 'Manticore (Charged · Range → Mage → Melee)',
     shortLabel: 'Mant',
     size: 3,
     color: '#b854ff',
-    manticoreMode: 'uncharged_ranged',
+    manticoreMode: 'charged_ranged',
     orbs: ['melee', 'magic', 'ranged'],
   },
   {
     paletteId: 'col_manticore_m',
     kind: 'manticore',
     arena: 'colosseum',
-    label: 'Manticore (Mage → Range → Melee)',
+    label: 'Manticore (Charged · Mage → Range → Melee)',
     shortLabel: 'Mant',
     size: 3,
     color: '#b854ff',
-    manticoreMode: 'uncharged_magic',
+    manticoreMode: 'charged_magic',
     orbs: ['melee', 'ranged', 'magic'],
   },
   {
@@ -307,13 +307,13 @@ export function scenarioNpcCatalogEntry(
   if (kind === 'manticore' && manticoreMode) {
     const exact = all.find((e) => e.kind === kind && e.manticoreMode === manticoreMode);
     if (exact) return exact;
-    if (manticoreMode === 'charged_ranged') {
+    if (manticoreMode === 'uncharged_ranged') {
       const base = all.find((e) => e.paletteId === 'col_manticore_r')!;
-      return { ...base, label: 'Manticore (Pre-Charged · Range → Mage)', manticoreMode: 'charged_ranged' };
+      return { ...base, label: 'Manticore (Uncharged · Range → Mage)', manticoreMode: 'uncharged_ranged' };
     }
-    if (manticoreMode === 'charged_magic') {
+    if (manticoreMode === 'uncharged_magic') {
       const base = all.find((e) => e.paletteId === 'col_manticore_m')!;
-      return { ...base, label: 'Manticore (Pre-Charged · Mage → Range)', manticoreMode: 'charged_magic' };
+      return { ...base, label: 'Manticore (Uncharged · Mage → Range)', manticoreMode: 'uncharged_magic' };
     }
   }
   return all.find((e) => e.kind === kind) ?? COLOSSEUM_SCENARIO_PALETTE[0]!;

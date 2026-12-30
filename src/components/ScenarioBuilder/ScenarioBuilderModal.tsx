@@ -86,12 +86,8 @@ export interface ScenarioBuilderModalProps {
 
 const TILE_PX = 14;
 const MAX_HISTORY = 50;
-const MANTICORE_UNCHARGED_ORDER: readonly ManticoreScenarioMode[] = [
-  'uncharged',
-  'uncharged_ranged',
-  'uncharged_magic',
-];
-const MANTICORE_PRECHARGED_ORDER: readonly ManticoreScenarioMode[] = ['charged_ranged', 'charged_magic'];
+const MANTICORE_CYCLE_ORDER: readonly ManticoreScenarioMode[] = ['uncharged', 'charged_ranged', 'charged_magic'];
+const MANTICORE_UNCHARGED_FIXED_ORDER: readonly ManticoreScenarioMode[] = ['uncharged_ranged', 'uncharged_magic'];
 
 type ReinforcementPresetKey = 'none' | 'jaguar' | 'jaguar_shaman' | 'minotaur' | 'minotaur_shaman';
 
@@ -120,12 +116,12 @@ function reinforcementKeyOf(list?: readonly ColosseumWaveSpecies[]): Reinforceme
 }
 
 function nextManticoreMode(current?: ManticoreScenarioMode): ManticoreScenarioMode {
-  if (isManticorePrecharged(current)) {
-    const idx = MANTICORE_PRECHARGED_ORDER.indexOf(current ?? 'charged_ranged');
-    return MANTICORE_PRECHARGED_ORDER[(idx + 1) % MANTICORE_PRECHARGED_ORDER.length]!;
+  if (current === 'uncharged_ranged' || current === 'uncharged_magic') {
+    const idx = MANTICORE_UNCHARGED_FIXED_ORDER.indexOf(current);
+    return MANTICORE_UNCHARGED_FIXED_ORDER[(idx + 1) % MANTICORE_UNCHARGED_FIXED_ORDER.length]!;
   }
-  const idx = MANTICORE_UNCHARGED_ORDER.indexOf(current ?? 'uncharged');
-  return MANTICORE_UNCHARGED_ORDER[(idx + 1) % MANTICORE_UNCHARGED_ORDER.length]!;
+  const idx = MANTICORE_CYCLE_ORDER.indexOf(current ?? 'uncharged');
+  return MANTICORE_CYCLE_ORDER[(idx + 1) % MANTICORE_CYCLE_ORDER.length]!;
 }
 
 function toggleManticorePrechargedMode(current?: ManticoreScenarioMode): ManticoreScenarioMode {
@@ -1303,7 +1299,7 @@ export const ScenarioBuilderModal: React.FC<ScenarioBuilderModalProps> = ({
                           strokeDasharray="4 2"
                         />
                       )}
-                      {/* Manticore 3-orb dots */}
+                      {/* Manticore 3-orb dots (bright when pre-charged, muted when explicitly unchecked to uncharged) */}
                       {entry.orbs?.map((orb, oi) => (
                         <circle
                           key={`${p.id}_orb_${orb}`}
@@ -1311,6 +1307,7 @@ export const ScenarioBuilderModal: React.FC<ScenarioBuilderModalProps> = ({
                           cy={gy + 8 + oi * 11}
                           r={4}
                           fill={orb === 'melee' ? '#e62e2e' : orb === 'magic' ? '#2f80ff' : '#2ecc40'}
+                          fillOpacity={isManticorePrecharged(p.manticoreMode) ? 1 : 0.45}
                           stroke="#000000"
                           strokeWidth="1"
                         />
@@ -1732,14 +1729,14 @@ export const ScenarioBuilderModal: React.FC<ScenarioBuilderModalProps> = ({
                         {selectedPlacement.kind === 'manticore' && (
                           <label
                             className="rl-check-row rl-manticore-precharge-row"
-                            title="Start already charged with 3 orbs hovering (skips the authentic 10-tick Colosseum spot + charge cycle)"
+                            title="Start already charged with 3 orbs hovering (uncheck for an authentic uncharged wave start with a fixed first orb style)"
                           >
                             <input
                               type="checkbox"
                               checked={isManticorePrecharged(selectedPlacement.manticoreMode)}
                               onChange={() => toggleManticorePrecharged(selectedPlacement.id)}
                             />
-                            Pre-charged (skips 10t charge)
+                            Pre-charged (starts with 3 orbs loaded)
                           </label>
                         )}
                         <div className="rl-btn-row">
