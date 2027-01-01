@@ -739,7 +739,8 @@ export class NpcInstanceManager {
       if (!existing) {
         this.instanceRegistry.set(npc.id, instance);
       }
-      instance.spawnTick = npc.spawnTick;
+      // An NPC present before the run began has no spawn clip or movement hold to play.
+      instance.spawnTick = npc.spawnTick !== undefined && npc.spawnTick < 0 ? undefined : npc.spawnTick;
       if (cycle !== undefined) this.settleSpawnClip(instance, cycle);
 
       const held = this.resolveHeldPosition(instance, npc, cycle, currentTick);

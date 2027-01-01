@@ -893,6 +893,7 @@
   color: #64e8ff;
 }
 
+.rl-scenario-controls .rl-btn:disabled,
 .rl-solver-card .rl-btn:disabled {
   opacity: 1;
   color: #848484;

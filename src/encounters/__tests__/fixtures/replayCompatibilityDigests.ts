@@ -396,6 +396,8 @@ export const REPLAY_COMPATIBILITY_DIGESTS: Readonly<Record<string, Readonly<Reco
     'engine=38,sol_heredit=6': 'eac86462',
     'engine=39,sol_heredit=6': 'eac86462',
     'engine=40,sol_heredit=6': 'eac86462',
+    // Custom starts only. Normal Sol and wave openings are unchanged.
+    'engine=40,sol_heredit=7': 'eac86462',
   },
   'sol_heredit/colosseum-modifiers': {
     'engine=17,sol_heredit=1': '6bf76cc7',
@@ -430,6 +432,7 @@ export const REPLAY_COMPATIBILITY_DIGESTS: Readonly<Record<string, Readonly<Reco
     'engine=38,sol_heredit=6': '1e444d01',
     'engine=39,sol_heredit=6': '1e444d01',
     'engine=40,sol_heredit=6': '1e444d01',
+    'engine=40,sol_heredit=7': '1e444d01',
   },
   'duke/feed-and-opening': {
     'engine=17,duke=1': '8b346f41',

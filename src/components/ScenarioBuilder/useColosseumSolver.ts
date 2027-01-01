@@ -19,6 +19,9 @@ interface SearchResult {
 
 export type SolverPick = 'best' | 'easy' | 'relaxed' | 'route';
 
+// T+0 is the result of the first turn. The previous position is replay frame 0.
+const BEFORE_FIRST_TURN = -1;
+
 export function useColosseumSolver(scenario: CustomScenarioConfig, enabled: boolean, loader?: ObjTypeLoader | null) {
   const [length, setHorizon] = useState(0);
   const horizon = length || (loader ? 0 : 28);
@@ -33,7 +36,7 @@ export function useColosseumSolver(scenario: CustomScenarioConfig, enabled: bool
   const [selection, setSelection] = useState(0);
   const [picked, setPicked] = useState<SolverPick>('best');
   const [edits, setEdits] = useState<ColosseumSolvePlan[]>([]);
-  const [tick, setTick] = useState(0);
+  const [tick, setTick] = useState(BEFORE_FIRST_TURN);
   const [playing, setPlaying] = useState(false);
   const [editing, setEditing] = useState(false);
 
@@ -46,14 +49,15 @@ export function useColosseumSolver(scenario: CustomScenarioConfig, enabled: bool
       ? result.report
       : null;
   const plan = enabled && report ? (edits.at(-1) ?? report.solutions[selection]) : undefined;
-  const frame = plan?.frames[tick];
+  const frame = tick === BEFORE_FIRST_TURN ? plan?.start : plan?.frames[tick];
+  const moveTick = Math.max(0, tick);
   const duration = plan?.frames.length ?? horizon;
 
   useEffect(() => {
     setPlaying(false);
     setEditing(false);
     if (!enabled || report) return;
-    setTick(0);
+    setTick(BEFORE_FIRST_TURN);
     setSelection(0);
     setPicked('best');
     setEdits([]);
@@ -102,11 +106,11 @@ export function useColosseumSolver(scenario: CustomScenarioConfig, enabled: bool
 
   function seek(next: number) {
     setPlaying(false);
-    setTick(Math.max(0, Math.min(next, duration - 1)));
+    setTick(Math.max(BEFORE_FIRST_TURN, Math.min(next, duration - 1)));
   }
 
   function select(index: number, nextPick: SolverPick = 'route') {
-    if (index !== selection || edits.length > 0) seek(0);
+    if (index !== selection || edits.length > 0) seek(BEFORE_FIRST_TURN);
     else setPlaying(false);
     setEditing(false);
     setSelection(index);
@@ -116,8 +120,9 @@ export function useColosseumSolver(scenario: CustomScenarioConfig, enabled: bool
 
   function tryMove(tile: SolverTile) {
     if (!editing || !plan || !report) return;
-    const next = trySolverMove(report, plan, tick, tile);
+    const next = trySolverMove(report, plan, moveTick, tile);
     if (next === plan) return;
+    seek(moveTick);
     setEdits((prev) => [...prev.slice(-19), next]);
     setEditing(false);
   }
@@ -136,6 +141,9 @@ export function useColosseumSolver(scenario: CustomScenarioConfig, enabled: bool
     warband,
     setWarband,
     tick,
+    moveTick,
+    tickLabel: tick === BEFORE_FIRST_TURN ? 'Start' : `T+${tick}`,
+    replayFrame: tick + 1,
     playing,
     editing,
     picked,

@@ -9,6 +9,7 @@ import { __resetKeybindStoreForTest, loadUnifiedKeybindStore } from '../../../ho
 import type { ObjTypeLoader } from '../../../rs/config/objtype/ObjTypeLoader';
 import { parseRawInventorySetupJson } from '../../../runelite/inventorySetups';
 import type { RuneliteInventorySetupEntry, SavedDesktopKeybinds } from '../../../runelite/types';
+import { COLOSSEUM_CUSTOM_SCENARIO_KEY, parseCustomScenario } from '../../../scenario/customScenario';
 import { loadCacheLoaders, REAL_CACHE_TEST_TIMEOUT_MS, skipWithoutRealCache } from '../../../test/helpers/real-cache';
 
 const simProbe = vi.hoisted(() => ({
@@ -232,14 +233,19 @@ describe('RuneLite App end-to-end integration (Lobby, Scenario Builder, Inventor
     fireEvent.click(screen.getByRole('tab', { name: 'Solver' }));
     await screen.findByText(/^Pull Minotaur · align/, {}, { timeout: 10000 });
     fireEvent.click(screen.getByRole('button', { name: /Pull Minotaur/ }));
+    expect(screen.getByText('Start · (23,42)')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Watch in 3D' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Next plan tick' }));
+    expect(screen.getByText('T+0 · (23,44)')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Watch in 3D from T+0' })).toBeTruthy();
     for (let i = 0; i < 3; i++) fireEvent.click(screen.getByRole('button', { name: 'Next plan tick' }));
     fireEvent.click(screen.getByRole('button', { name: 'Watch in 3D from T+3' }));
     const back = await screen.findByRole('button', { name: 'Back to solver' });
     expect(simProbe.current?.replayControls).toMatchObject({ replayFrameIndex: 4, isPlaying: false, totalFrames: 29 });
     const before = simProbe.current?.simulationState.playerPosition;
-    expect(before).toEqual([23, 40]);
+    expect(before).toEqual([23, 46]);
     act(() => simProbe.current?.replayControls?.onStepForward());
-    expect(simProbe.current?.simulationState.playerPosition).toEqual([25, 40]);
+    expect(simProbe.current?.simulationState.playerPosition).toEqual([23, 44]);
     act(() => simProbe.current?.replayControls?.onStepBack());
     expect(simProbe.current?.simulationState.playerPosition).toEqual(before);
     act(() => simProbe.current?.replayControls?.onJumpToEnd());
@@ -247,6 +253,15 @@ describe('RuneLite App end-to-end integration (Lobby, Scenario Builder, Inventor
     fireEvent.click(back);
     expect(screen.getByRole('button', { name: /Pull Minotaur/, pressed: true })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Watch in 3D from T+3' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /Play Scenario/ }));
+    await waitFor(() => {
+      const state = simProbe.current?.engine?.getState();
+      const config = parseCustomScenario(state?.mechanicsConfig[COLOSSEUM_CUSTOM_SCENARIO_KEY]);
+      expect(config?.placements).toHaveLength(5);
+      expect(config?.colosseumPracticeSeed).toBeUndefined();
+      expect(state?.npcs).toHaveLength(5);
+      expect(state?.npcs.every((n) => n.spawnTick !== undefined && n.spawnTick < 0)).toBe(true);
+    });
   });
 
   it('launches custom Inferno from Lobby without duplicate-pillar crash, returns to Lobby via Escape, then enters normal Inferno cleanly', async () => {

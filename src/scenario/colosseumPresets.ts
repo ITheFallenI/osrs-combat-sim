@@ -357,7 +357,7 @@ export const COLOSSEUM_SPAWN_PRESETS: readonly ColosseumSpawnPreset[] = [
     difficulty: 'Hard',
     wave: 10,
     summary: 'Start on A-tile (23,43) · 2× Uncharged Mant South (24,36 + 24,33) · No Warband',
-    tip: 'Both Manticores spot at T+3, charge at T+7, and automatically stagger by 5 ticks (T+13 vs T+18) via authentic Manticore pair delay.',
+    tip: 'Both Manticores start active. Hold sight to see them charge at T+4 and throw five ticks apart at T+10 and T+15.',
     scenario: fullWaveScenario({
       waveNumber: 10,
       playerTile: [23, 43],

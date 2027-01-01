@@ -1146,7 +1146,7 @@ export const RenderViewport: React.FC<RenderViewportProps> = ({
       if (isWatchInputGated()) return;
 
       if (e.button === 0) {
-        if (sceneInputBlockedRef.current) return;
+        if (sceneInputBlockedRef.current || replayIsReplayingRef.current) return;
         const canvas = canvasRef.current;
         if (!canvas) return;
         const local = toElementLocalPoint(canvas, e.clientX, e.clientY);

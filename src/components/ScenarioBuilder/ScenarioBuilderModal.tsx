@@ -16,6 +16,7 @@ import {
   COLOSSEUM_SCENARIO_PALETTE,
   type CustomScenarioConfig,
   createDefaultScenario,
+  defaultColosseumStart,
   generateRandomScenario,
   hasScenarioLineOfSight,
   hasScenarioLineOfSightToNpc,
@@ -1081,6 +1082,29 @@ export const ScenarioBuilderModal: React.FC<ScenarioBuilderModalProps> = ({
                 Red Flag
               </label>
 
+              <label
+                className="rl-check-row"
+                title="Auto starts a fresh wave at (23, 36). Elsewhere, placed NPCs are already active. Delayed spawns keep their timers."
+              >
+                NPCs
+                <select
+                  aria-label="Colosseum NPC start"
+                  className="rl-scenario-select"
+                  value={scenario.colosseumStart ?? 'auto'}
+                  onChange={(e) => {
+                    const { colosseumStart: _old, ...rest } = scenario;
+                    const mode = e.target.value;
+                    commitChange(mode === 'wave' || mode === 'active' ? { ...rest, colosseumStart: mode } : rest);
+                  }}
+                >
+                  <option value="auto">
+                    Auto ({defaultColosseumStart(scenario.playerTile) === 'wave' ? 'fresh wave' : 'active'})
+                  </option>
+                  <option value="active">Already active</option>
+                  <option value="wave">Fresh wave</option>
+                </select>
+              </label>
+
               <label className="rl-check-row" title="Authentic T0+66 gate reinforcements">
                 <span style={{ color: '#a5a5a5' }}>T+66:</span>
                 <select
@@ -1374,7 +1398,7 @@ export const ScenarioBuilderModal: React.FC<ScenarioBuilderModalProps> = ({
                         fill="none"
                         stroke="#cc4b00"
                         strokeWidth="2.5"
-                        points={activeSolvePlan.frames
+                        points={[activeSolvePlan.start, ...activeSolvePlan.frames]
                           .flatMap((f) => {
                             const n = f.npcs.find((n) => n.id === activeSolvePlan.pull?.actorId);
                             return n
@@ -1467,9 +1491,9 @@ export const ScenarioBuilderModal: React.FC<ScenarioBuilderModalProps> = ({
             <div className="rl-grid-hint">
               {solving ? (
                 solver.editing ? (
-                  `Choose a tile for T+${solver.tick}. Later moves stay in place.`
+                  `Choose a tile for T+${solver.moveTick}. Later moves stay in place.`
                 ) : (
-                  `T+${solver.tick}  |  ${activeSolvePlan?.pull ? 'Cyan player path · Orange NPC true tile' : 'Cyan path and destinations'}  |  Gold marks attacks  |  ${losCount} in sight`
+                  `${solver.tickLabel}  |  ${activeSolvePlan?.pull ? 'Cyan player path · Orange NPC true tile' : 'Cyan path and destinations'}  |  Gold marks attacks  |  ${losCount} in sight`
                 )
               ) : (
                 <>Drag any mob or Player to move · Right-click to erase · Arrows to nudge · Ctrl+Z undo</>
@@ -1877,17 +1901,17 @@ export const ScenarioBuilderModal: React.FC<ScenarioBuilderModalProps> = ({
           {solving ? (
             <>
               <span className="rl-solver-note">
-                3D replaces the current run with a paused replay. Play starts manual practice.
+                {solver.plan
+                  ? '3D replays the sample. Play rolls fresh hits, orbs and gate spawns.'
+                  : '3D replaces the current run with a paused replay. Play starts manual practice.'}
               </span>
               {onWatchSolve && activeSolvePlan && solver.report && (
                 <button
                   className="rl-btn rl-btn--primary rl-solver-watch"
                   type="button"
-                  onClick={() =>
-                    onWatchSolve(solver.report!.scenario, activeSolvePlan, solver.tick ? solver.tick + 1 : 0)
-                  }
+                  onClick={() => onWatchSolve(solver.report!.scenario, activeSolvePlan, solver.replayFrame)}
                 >
-                  Watch in 3D{solver.tick > 0 ? ' from T+' + solver.tick : ''}
+                  Watch in 3D{solver.tick >= 0 ? ` from ${solver.tickLabel}` : ''}
                 </button>
               )}
             </>

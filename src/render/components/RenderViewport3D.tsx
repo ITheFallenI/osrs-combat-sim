@@ -2430,9 +2430,12 @@ export const RenderViewport3D: React.FC<RenderViewport3DProps> = ({
         startCanvasDrag(physicalButton === 0 ? 'left' : 'right', e.clientX, e.clientY);
         return;
       }
-      // A blocking interface takes the press: no walk, attack, click cross or menu. The view behind it has no menu entries, so a right press can only turn the camera, as it does over a view without any.
-      if (sceneInputBlockedRef.current && physicalButton === 0) return;
-      if (sceneInputBlockedRef.current && physicalButton === 2) {
+      // A blocking interface or active replay takes world clicks: no walk, attack, click cross or live menu.
+      // Camera drag (middle mouse, drag key, or right-click when rightClickMovesCamera is enabled) still turns
+      // the camera whenever the replay has no recorded camera track locking it (e.g. Colosseum solver playbacks).
+      const worldClickBlocked = sceneInputBlockedRef.current || replayIsReplayingRef.current;
+      if (worldClickBlocked && physicalButton === 0) return;
+      if (worldClickBlocked && physicalButton === 2) {
         if (!isLayoutKeyHeld(e) && rightClickMovesCameraRef.current) startCanvasDrag('right', e.clientX, e.clientY);
         return;
       }
@@ -2530,7 +2533,8 @@ export const RenderViewport3D: React.FC<RenderViewport3DProps> = ({
       onCameraChange?.(state);
     },
     longPress: (clientX, clientY) => {
-      if (!isWatchInputGated() && !sceneInputBlockedRef.current) requestContextMenu(clientX, clientY, false);
+      if (!isWatchInputGated() && !sceneInputBlockedRef.current && !replayIsReplayingRef.current)
+        requestContextMenu(clientX, clientY, false);
     },
   });
 

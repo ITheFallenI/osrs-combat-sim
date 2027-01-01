@@ -15,7 +15,7 @@ export type WatchSolve = (scenario: CustomScenarioConfig, plan: ColosseumSolvePl
 function badge(plan: ColosseumSolvePlan) {
   if (plan.fight) {
     if (plan.fight.outcome !== 'clear') return 'clash';
-    return plan.fight.offPrayer > 0 ? 'warn' : 'safespotted';
+    return plan.fight.offPrayer > 0 || plan.clashCount || plan.hazardCount ? 'warn' : 'safespotted';
   }
   return plan.hazardCount ? 'clash' : plan.verdict;
 }
@@ -28,6 +28,7 @@ function outcome(plan: ColosseumSolvePlan) {
 }
 
 function risks(plan: ColosseumSolvePlan) {
+  if (plan.randomMovementTick !== undefined) return `Random NPC step at T+${plan.randomMovementTick}`;
   const labels = [];
   if (plan.fight) labels.push(`${plan.fight.offPrayer} off-prayer`, `${plan.fight.damage} damage taken`);
   if (plan.clashCount)
@@ -230,7 +231,7 @@ export function ColosseumSolverPanel({
           </div>
           <div className="rl-solver-note">
             {fullWave
-              ? 'Waves Max (Shadow), 99 stats, prepot. Sample rolls and orbs. Unlimited prayer and run.'
+              ? 'Waves Max (Shadow), 99 stats, prepot. Unlimited prayer and run. Read the live orbs.'
               : 'Movement drill only. No kills.'}
             {!solver.canFight && ' Full room needs loaded item stats.'}
             {!fullWave && mixed && !solver.warband && ' Warband excluded.'}
@@ -245,6 +246,10 @@ export function ColosseumSolverPanel({
             <p role="alert" className="rl-solver-row__clash">
               {solver.error}
             </p>
+          ) : report && !report.solutions.length ? (
+            <p role="alert" className="rl-solver-row__clash">
+              No verified route found without random NPC movement. Try a different start tile.
+            </p>
           ) : !report || !plan || !frame || !best || !easy ? (
             <p role="status">
               {fullWave ? 'Testing full fights and pillar routes...' : 'Checking pillar routes...'} {solver.progress}
@@ -254,6 +259,11 @@ export function ColosseumSolverPanel({
               <div className="rl-solver-plans">
                 {[best, easy].map((choice, i) => {
                   const slot = i ? 'easy' : 'best';
+                  const firstKill =
+                    choice.fight &&
+                    choice.timeline
+                      .find((f) => f.events.some((e) => e.kind === 'kill'))
+                      ?.events.find((e) => e.kind === 'kill');
                   const active =
                     choice === plan && (best !== easy || (i ? solver.picked === 'easy' : solver.picked !== 'easy'));
                   return (
@@ -263,13 +273,13 @@ export function ColosseumSolverPanel({
                       className={`rl-solver-plan-btn${active ? ' rl-solver-plan-btn--active' : ''}`}
                       onClick={() => solver.select(report.solutions.indexOf(choice), slot)}
                       aria-pressed={active}
-                      title={
+                      title={`${choice.name}. ${
                         i
-                          ? 'Easiest zero-extra-damage stacks (fewer simultaneous styles, switches and rapid clicks)'
+                          ? 'Fewer overlapping threats, prayer changes and rapid clicks at the same risk.'
                           : fullWave
-                            ? 'Full clears first, then safety and speed'
-                            : 'Fewest clashes and hazard hits, then fewer threats and attacks'
-                      }
+                            ? 'Full clears first, then safety and speed.'
+                            : 'Fewest clashes and hazard hits, then fewer threats and attacks.'
+                      }`}
                     >
                       <span className="rl-solver-plan-btn__head">
                         <span className="rl-solver-plan-btn__name">
@@ -280,18 +290,15 @@ export function ColosseumSolverPanel({
                       <span className="rl-solver-plan-btn__summary">
                         {choice.fight && (
                           <>
-                            {choice.fight.kills} kills &middot;{' '}
+                            {choice.fight.kills} kills &middot; {firstKill && <>{firstKill.npcLabel} first &middot; </>}
                             {choice.fight.offPrayer > 0 && <>{choice.fight.offPrayer} off-prayer &middot; </>}
-                            {choice.fight.damage} dmg &middot; {choice.switchCount} switches &middot;{' '}
+                            {choice.fight.damage} dmg &middot;{' '}
                           </>
                         )}
                         {choice.inputs} inputs &middot; {choice.waypoints.length} moves
-                        {!choice.fight && (
-                          <>
-                            {' '}
-                            &middot; {choice.switchCount} prayer switches &middot; {choice.attackCount} attacks
-                          </>
-                        )}
+                        {!choice.fight && <> &middot; {choice.attackCount} attacks</>}
+                        <br />
+                        {choice.switchCount} prayer switches &middot; {choice.consecutiveSwitches} back-to-back
                       </span>
                     </button>
                   );
@@ -402,14 +409,14 @@ export function ColosseumSolverPanel({
                   {plan.id === 'custom' ? 'Your route' : 'Tick-by-Tick Plan'}
                 </strong>
                 <span className="rl-solver-coords">
-                  T+{tick} · ({px},{py})
+                  {solver.tickLabel} · ({px},{py})
                 </span>
               </div>
               <div className="rl-solver-transport">
                 <button
                   type="button"
                   className="rl-btn rl-btn--sm"
-                  disabled={!tick}
+                  disabled={tick < 0}
                   onClick={() => solver.seek(tick - 1)}
                   aria-label="Previous plan tick"
                 >
@@ -429,10 +436,11 @@ export function ColosseumSolverPanel({
                 </button>
                 <input
                   type="range"
-                  min={0}
+                  min={-1}
                   max={duration - 1}
                   value={tick}
                   aria-label="Plan tick"
+                  aria-valuetext={solver.tickLabel}
                   onChange={(e) => solver.seek(Number(e.target.value))}
                 />
               </div>
@@ -445,7 +453,7 @@ export function ColosseumSolverPanel({
                       aria-pressed={solver.editing}
                       onClick={solver.toggleEditing}
                     >
-                      {solver.editing ? 'Cancel move' : `Try move at T+${tick}`}
+                      {solver.editing ? 'Cancel move' : `Try move at T+${solver.moveTick}`}
                     </button>
                     <button
                       type="button"
@@ -457,7 +465,15 @@ export function ColosseumSolverPanel({
                     </button>
                   </>
                 )}
-                <span className={plan.clashCount || plan.hazardCount ? 'rl-solver-row__clash' : ''}>{risks(plan)}</span>
+                <span
+                  className={
+                    plan.clashCount || plan.hazardCount || plan.randomMovementTick !== undefined
+                      ? 'rl-solver-row__clash'
+                      : ''
+                  }
+                >
+                  {risks(plan)}
+                </span>
               </div>
               <div ref={timeline} className="rl-solver-timeline">
                 {!plan.timeline.length && <span>No moves or attacks in this window.</span>}

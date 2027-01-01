@@ -608,6 +608,16 @@ describe('NpcInstanceManager spawn clip movement hold', () => {
     return drawn;
   }
 
+  it('skips the spawn clip and movement hold for an NPC already present before the first tick', () => {
+    const manager = managerWithSpawnClip(150, 0);
+    for (let tick = 0; tick <= 1; tick++) {
+      const npc = { ...snapshotAt(spawnTick + tick), spawnTick: -2 };
+      manager.syncInstances([npc], 0.5, tick * 30 + 15, tick);
+    }
+    expect(manager.getVisualPosition(actorId)).toEqual([10.5, 10]);
+    expect(manager['instanceRegistry'].get(actorId)?.spawnTick).toBeUndefined();
+  });
+
   it('holds a walking NPC on its spawn tile through a 150-cycle clip, then catches up and rejoins the server route', () => {
     const manager = managerWithSpawnClip(150, 0);
     const drawn = drawnPerCycle(manager, 3360);

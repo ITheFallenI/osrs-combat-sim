@@ -58,7 +58,48 @@ With long straight Ctrl-click walks behind pillar cover (`Long Ctrl-walk`) added
 - 1,038 / 1,038 Vitest tests passed across 15 suites (`colosseumSolver`, `colosseumCombat.realCache`, `customScenario`, `RuneLiteAppIntegration`, `contextMenuBuilders`, `SimulationEngine`, `Grid`, `useSimulationWiring`, `replayCompatibility`, `copyStyle`, and `src/harness`).
 - All 15 curated hard-spawn presets (`scripts/check-colosseum-solver.mts`) cleared with 0 damage taken (14 / 15 with 0 off-prayer hits), verified end-to-end via `recordSolve` across `best`, `easiest`, and `relaxed` tiers.
 
+## Active stacks and manual practice
+
+The earlier T+3 workaround is retired. **Start** is the untouched setup in both the grid and 3D. **T+0** is the first turn, including the first click. The builder's **NPCs** control sets the starting condition for the initial group.
+
+- **Auto** uses a fresh wave at (23, 36) and active NPCs elsewhere. This is a builder convention. Older scenario codes without an explicit choice also use Auto.
+- **Already active** starts after the initial approach and attack gates. The engine ages the initial actors' clocks without advancing the player, rolling attacks or moving any NPC before the first input. Uncharged Manticores still need to spot and charge. Copied positions and follow-up stack drills use this mode.
+- **Fresh wave** keeps the normal arrival, first step and attack timing at any player tile. Positive placement delays and T+66 gate adds always use fresh spawns. The countdown only controls when play begins.
+
+**Watch in 3D** repeats the sampled fight. **Play Scenario** rolls fresh hits, orb orders and gate spawns. A Shift-click sends a ground click through an NPC, and Ctrl toggles walking. Previously recorded practice runs with an explicit seed keep their original behavior.
+
+## Reliable stack routes
+
+The original northwest Javelin pull to (32, 44) requires an NPC escape roll at T+3. The solver observes draws during NPC movement, including attempts that hit a blocker. It excludes those routes at both the opening and full-room stages. A manual edit can still show the affected tick. If every route needs a roll, the panel reports that the search found no verified route.
+
+Both recommendations count potential prayer clashes from an unknown Manticore orb order. At equal risk, **Least effort** penalizes back-to-back prayer switches, fighting several styles at once and extra timed detours. The search keeps options on other pillars and tests focusing a reachable Shockwave from one side. After a kill, it can use the last tick in cover to set up the next peek.
+
+The [two northwest fixtures](../../src/scenario/__tests__/fixtures/nwJavelinPull.ts) start at (23, 42) with active NPCs. These timings apply to the simulated openings for these layouts.
+
+- **Two Manticores and Javelin.** Run to (39, 25) at T+0, then (39, 24) at T+14. The southeast pillar isolates the Javelin for the first kill.
+- **Rear Manticore replaced by Shockwave.** Run to (22, 40), back to (23, 42) and out to (22, 40) on T+0, T+1 and T+2. Protect Range at T+1 and Magic at T+4, then repeat every five ticks while both attackers are alive. Kill Shockwave, Javelin, then Manticore.
+
+The 31 December check of all 15 presets reached intermission with zero damage and zero off-prayer hits on each sampled Best solve. The checker also reconstructs the replay for Least effort and any optional tank route. These checks cover the simulator's tested setups.
+
+## Full L around a pillar
+
+The [two full L fixtures](../../src/scenario/__tests__/fixtures/nwFullL.ts) use a front NPC at (27, 41) and a rear NPC at (30, 41). The player starts on B (23, 42). Move to A (23, 43) at T+0, wait one tick, then run to (26, 40) at T+2 in one click. The player passes through (23, 41) and (24, 40). Starting the run from B instead lets both enemies attack. The search tests both turns at nearby pillars and checks which NPC can attack in the simulated opening. It can use the same move to separate a stack after a kill.
+
+- **Javelin in front.** Protect Magic and range the rear Shockwave from the corner. Once it dies, protect Range before stepping out to attack the Javelin.
+- **Shockwave in front, Least effort.** Protect Range and shoot the rear Javelin. After its fourth normal throw, switch to Magic and run to (24, 25) on the far side of the southwest pillar. Let the ranger come to you. The first artillery lands behind you and the pillar holds the mage. Protect Range again before the ranger reaches you. Dodge later markers under Range, finish the ranger, then change to Magic and step out for the mage.
+- **Shockwave in front, stay at NW.** Protect Range and shoot the rear Javelin. One tick after its artillery animation, step out to (26, 39). Protect Magic for the exposed Shockwave attack. Return to (26, 40) once the artillery target locks, then switch back to Range before the next throw. In the sample from B, the first cast is T+24, the step is T+25, the mage attacks at T+26, the return is T+27 and the next ranged attack is T+29.
+
+The full-room fighter reacts to the cast and ground marker. The movement drill schedules the two clicks from the observed cast, then checks the resulting path again. Kill timing and the number of casts can change in practice.
+
+### Least effort timing
+
+Full-room search also tests a slower full L with one free tick between gear, prayer and target clicks. It can move a known prayer change into a gap before the attack. The protected fight and replay both use that earlier input. Required dodges still take priority. At equal risk, the score penalizes clicks on the same or adjacent ticks across all input types.
+
+For an isolated rear Javelin, the search uses the observed throws before the first artillery cast to test runs to both ends of the next pillar's far face. It looks for adjacent departure times that isolate the ranger without a clash, hazard, consecutive prayer switches or a random movement decision. Each candidate then has to play out the fight. Reattacking too early can pull the player out of cover.
+
+From B in the reversed fixture the fourth throw is T+19. The sample switches to Magic at T+20, runs at T+22, switches back to Range at T+40 and targets the approaching ranger at T+46. Departures at T+20 and T+21 also clear in the test, with less time between inputs. Starting on A shifts these timings. Use the fourth throw as the cue.
+
 ## Remaining limits
 
 - The bounded search ranks the routes tried. It does not prove optimality or cover every possible combination of spawn delays, modifiers, player loadouts, orb orders and damage rolls. It uses the supplied starting geometry with fresh HP and timers. Do not infer survival on another seed from a successful sample.
-- If extending further, start with the presets that still take off-prayer hits. Compare alternative target priorities and post-kill re-peeks with both orb orders. Evaluate risk over more than one seed, especially when an early kill changes gate timing. Preserve all actual kill and replay checks. User-configured kit planning, food and prayer resource management would need explicit inventory and resource constraints.
+- Additional testing should vary both orb orders, combat rolls and gate timing, especially when an early kill changes which NPCs are visible. Preserve all actual kill and replay checks. User-configured kit planning, food and prayer resource management would need explicit inventory and resource constraints.

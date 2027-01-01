@@ -12,12 +12,18 @@ import type {
 import { CHAT_HIGHLIGHT_COLORS } from '../../../core/events/gameMessages';
 import type { OverheadTextSegment } from '../../../core/events/types';
 import type { NpcDefinitionCollection } from '../../../core/npcs';
+import { COLOSSUS_FIRST_ATTACK_TICKS } from '../../../npcs/colosseum/colossusReach';
 import type { ColosseumRelentlessRank } from '../../../npcs/colosseum/constants';
 import { javelinColossusDefinition, landJavelinArtillery } from '../../../npcs/colosseum/javelinColossus';
 import { createManticore, manticoreDefinition, releaseManticoreKillTurn } from '../../../npcs/colosseum/manticore';
 import { MINOTAUR_NPC_ID, MINOTAUR_ROUTEFIND_NPC_ID, minotaurDefinition } from '../../../npcs/colosseum/minotaur';
 import { createWarbander, WARBAND_SLOT_OFFSETS } from '../../../npcs/colosseum/warband';
-import type { CustomScenarioConfig, ScenarioNpcKind, ScenarioPlacement } from '../../../scenario/customScenario';
+import {
+  type CustomScenarioConfig,
+  defaultColosseumStart,
+  type ScenarioNpcKind,
+  type ScenarioPlacement,
+} from '../../../scenario/customScenario';
 import type { Coordinate } from '../../../types/simulation';
 import { colosseumStartOwnsConfiguredSet } from '../modifiers/defaults';
 import { COLOSSEUM_MODIFIER_IDS, type ColosseumModifierId } from '../modifiers/definitions';
@@ -105,6 +111,11 @@ interface DelayedCustomSpawn {
  * (tick 3), and the earliest non-Manticore attacks / Manticore spots happen at add+3 (tick 4).
  */
 export const CUSTOM_SCENARIO_SPAWN_TICK = SIMULATION_START_TICK + 1;
+
+// Builder policy: an existing stack has already completed the add+1 approach
+// and add+3 attack/spot gates (colossusReach.ts, manticore.ts). Age only the
+// initial actors' clocks. No warm-up turns, movement or RNG before the first input.
+const ACTIVE_STACK_SPAWN_TICK = CUSTOM_SCENARIO_SPAWN_TICK - COLOSSUS_FIRST_ATTACK_TICKS;
 
 const CUSTOM_SCENARIO_TURN_RANK: Readonly<Partial<Record<ScenarioNpcKind, number>>> = {
   fremennikBerserker: 0,
@@ -300,8 +311,7 @@ export class ColosseumWaveRun {
 
   /**
    * Build and register the initial actors of a custom scenario at tick 0 (so they are visible during
-   * the fight-start countdown), while anchoring their `spawnTick` to `CUSTOM_SCENARIO_SPAWN_TICK`
-   * (T0 = tick 1) and sorting them in authentic `COLOSSEUM_INITIAL_TURN_ORDER` (Warband -> Manticore
+   * the fight-start countdown), sorting them in authentic `COLOSSEUM_INITIAL_TURN_ORDER` (Warband -> Manticore
    * -> Shaman -> Javelin -> Shockwave -> Jaguar -> Minotaur). Any delayed placements (`spawnDelayTicks`)
    * and optional `T0+66` reinforcements are scheduled for `processPostTick`.
    */
@@ -329,7 +339,11 @@ export class ColosseumWaveRun {
     this.waveStartTick = CUSTOM_SCENARIO_SPAWN_TICK;
     this.waveCompletedTick = null;
 
-    const layoutRandom = colosseumStreams.layout(this.seed, this.wave);
+    // Preserve the wave streams stored in older custom practice recordings.
+    const seed = scenario.colosseumPracticeSeed ?? this.seed;
+    this.npcRandom = colosseumStreams.npcs(seed, this.wave);
+    this.poolRandom = colosseumStreams.pools(seed, this.wave);
+    const layoutRandom = colosseumStreams.layout(seed, this.wave);
     this.manticoreFirstStyle =
       scenario.manticoreFirstStyle === 'ranged' || scenario.manticoreFirstStyle === 'magic'
         ? scenario.manticoreFirstStyle
@@ -374,9 +388,11 @@ export class ColosseumWaveRun {
     );
     this.delayedCustomSpawns = delayed.map(({ spawnAtTick, placement }) => ({ spawnAtTick, placement }));
 
+    const start = scenario.colosseumStart ?? defaultColosseumStart(scenario.playerTile);
+    const initialSpawnTick = start === 'active' ? ACTIVE_STACK_SPAWN_TICK : CUSTOM_SCENARIO_SPAWN_TICK;
     const actors: NpcActor[] = [];
     for (const { placement } of immediate) {
-      const built = this.buildCustomPlacementActor(placement, CUSTOM_SCENARIO_SPAWN_TICK, scenario);
+      const built = this.buildCustomPlacementActor(placement, initialSpawnTick, scenario);
       if (!built) continue;
       this.fighters.set(built.actor.id, { actor: built.actor, removalDelayTicks: built.removalDelayTicks });
       this.labels.set(built.actor.id, built.label);
@@ -547,10 +563,19 @@ export class ColosseumWaveRun {
     this.explode(ctx, actor, position);
   }
 
-  moveNpc(actor: NpcActor, ctx: EncounterContext): NpcMovementRequest[] {
-    if (this.fighters.get(actor.id)?.actor === actor) return this.definitions.move(actor, this.npcContext(ctx));
-    if (this.stage === 'wave' && this.effects.moves(actor)) return this.definitions.move(actor, this.npcContext(ctx));
-    return [];
+  moveNpc(actor: NpcActor, ctx: EncounterContext, onRandomMovement?: (tick: number) => void): NpcMovementRequest[] {
+    if (this.fighters.get(actor.id)?.actor !== actor && !(this.stage === 'wave' && this.effects.moves(actor)))
+      return [];
+    const context = this.npcContext(ctx);
+    // An escape roll can hit a blocker and leave no movement in the frame. Observe
+    // the draw itself, including Red Flag pursuit, only during the movement call.
+    if (onRandomMovement) {
+      context.random = () => {
+        onRandomMovement(ctx.tick);
+        return this.npcRandom();
+      };
+    }
+    return this.definitions.move(actor, context);
   }
 
   processNpcTick(actor: NpcActor, ctx: EncounterContext): EncounterTickResult {

@@ -1571,6 +1571,25 @@ describe('Grid', () => {
     expect(elementFromPoint).not.toHaveBeenCalled();
   });
 
+  it('skips the replay cursor gate on cursor-less solve playbacks so camera movement stays unlocked', () => {
+    render(
+      <Grid
+        simulationState={mockState}
+        {...gridProps}
+        replayControls={{ ...replayControls, replayCursorVisible: true }}
+        replayCursorTrack={{ samples: [], clicks: [] }}
+        mechanicsConfig={defaultMechanicsConfig}
+        onMechanicsConfigChange={vi.fn()}
+        mechanicsToggles={[]}
+        debugActions={[]}
+        onExecuteEncounterCommand={vi.fn()}
+      />,
+    );
+
+    expect(screen.queryByTestId('replay-cursor-layer')).toBeNull();
+    expect(document.body).not.toHaveAttribute(WATCH_GATE_ATTR);
+  });
+
   it('pins the game UI at 100% while the Stretched Mode plugin is off, keeping the chosen scale', () => {
     const panelWidths = (stretchedModePluginEnabled: boolean) => {
       const view = render(

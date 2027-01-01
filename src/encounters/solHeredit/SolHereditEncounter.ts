@@ -164,7 +164,11 @@ export class SolHereditEncounter implements Encounter {
   constructor(
     encounterSeed = Math.floor(Math.random() * 0x100000000),
     modifiers: EncounterModifierSelection = {},
-    options: { readonly modifiersFollowSetup?: boolean } = {},
+    private readonly options: {
+      readonly modifiersFollowSetup?: boolean;
+      /** Observe movement draws without changing their source or consuming another roll. */
+      readonly onRandomMovement?: (tick: number) => void;
+    } = {},
   ) {
     this.encounterSeed = seedsSchema.parse({ encounterSeed }).encounterSeed;
     this.random = mulberry32(this.encounterSeed);
@@ -398,7 +402,11 @@ export class SolHereditEncounter implements Encounter {
     this.director?.removeNpcIfDue(actor, ctx);
   }
   moveNpc(actor: NpcActor, ctx: EncounterContext, mechanics: Partial<MechanicsConfig>): NpcMovementRequest[] {
-    return this.director?.moveNpc(actor, ctx, mechanics) ?? this.run?.moveNpc(actor, ctx) ?? [];
+    return (
+      this.director?.moveNpc(actor, ctx, mechanics) ??
+      this.run?.moveNpc(actor, ctx, this.options.onRandomMovement) ??
+      []
+    );
   }
   processNpcTick(actor: NpcActor, ctx: EncounterContext): EncounterTickResult {
     if (this.director) return this.director.processNpcTick(actor, ctx);

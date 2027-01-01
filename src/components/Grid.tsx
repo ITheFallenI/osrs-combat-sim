@@ -3663,17 +3663,20 @@ export const Grid: React.FC<Partial<GridProps>> = (props) => {
                     <TooltipOverlay />
                     <ContextMenuOverlay />
                     <SnapGuideOverlay />
-                    {replayControls?.isReplaying && replayControls.replayCursorVisible && replayCursorTrack && (
-                      <WorkspacePortal surface="cursor">
-                        <ReplayCursorLayer
-                          track={replayCursorTrack}
-                          frameIndex={replayControls.replayFrameIndex}
-                          isPlaying={replayControls.isPlaying}
-                          speedMultiplier={speedMultiplier}
-                          layoutRevision={layoutRevision}
-                        />
-                      </WorkspacePortal>
-                    )}
+                    {replayControls?.isReplaying &&
+                      replayControls.replayCursorVisible &&
+                      replayCursorTrack &&
+                      (replayCursorTrack.samples.length > 0 || replayCursorTrack.clicks.length > 0) && (
+                        <WorkspacePortal surface="cursor">
+                          <ReplayCursorLayer
+                            track={replayCursorTrack}
+                            frameIndex={replayControls.replayFrameIndex}
+                            isPlaying={replayControls.isPlaying}
+                            speedMultiplier={speedMultiplier}
+                            layoutRevision={layoutRevision}
+                          />
+                        </WorkspacePortal>
+                      )}
                     <HintBar insets={effectiveViewportInsets} />
                     <TileMarkerColorPicker
                       isOpen={colorPickerState !== null}

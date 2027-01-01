@@ -138,7 +138,8 @@ export const ENCOUNTER_CATALOG: readonly EncounterCatalogEntry[] = [
     // 6: Sol's dropped prayer no longer stays refused through the next hit, beams hit on the fire tick near the crystal and
     // a tick later, unless the player moved, farther out, crystal spawn tiles are rolled, and beams can be
     // ready 21 ticks after a fire. Version 5 plays back only.
-    replayVersion: 6,
+    // 7: Custom Colosseum stacks can start with active NPCs. Version 6 plays back only.
+    replayVersion: 7,
   },
   {
     kind: 'inferno',

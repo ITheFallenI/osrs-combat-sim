@@ -9,6 +9,8 @@ import { ScenarioSidebarPanel } from '../../components/ScenarioBuilder/ScenarioS
 import type { NpcActor } from '../../core/actors/NpcActor';
 import { getArenaAllowUnboundedFallback, getArenaConfig, setArenaConfig } from '../../core/constants';
 import { isSolHereditSnapshot } from '../../core/encounters/snapshot';
+import { isCoreEvent } from '../../core/events/types';
+import { PlayerInputDriver } from '../../core/playerInput';
 import { SimulationEngine } from '../../core/SimulationEngine';
 import { beesDefinition } from '../../encounters/colosseum/modifiers/bees';
 import { solarflareDefinition } from '../../encounters/colosseum/modifiers/solarflare';
@@ -23,7 +25,8 @@ import { MINOTAUR_NPC_ID, MINOTAUR_ROUTEFIND_NPC_ID } from '../../npcs/colosseum
 import { warbanderDefinition } from '../../npcs/colosseum/warband';
 import { CollisionFlag } from '../../rs/collision/CollisionFlag';
 import { COLOSSEUM_SPAWN_PRESETS } from '../colosseumPresets';
-import { solveColosseumScenario } from '../colosseumSolver';
+import { COLOSSEUM_SOLVER_SEED, recordSolve, simulateRoute } from '../colosseumSimulation';
+import { moveAt, solveColosseumScenario } from '../colosseumSolver';
 import {
   COLOSSEUM_CUSTOM_SCENARIO_KEY,
   COLOSSEUM_PILLARS,
@@ -41,6 +44,7 @@ import {
   serializeCustomScenario,
   snapshotScenarioFromSimulation,
 } from '../customScenario';
+import { nwJavelinPull } from './fixtures/nwJavelinPull';
 
 const originalArena = getArenaConfig();
 const originalFallback = getArenaAllowUnboundedFallback();
@@ -120,6 +124,7 @@ describe('Custom Scenario Builder (Colosseum & Inferno)', () => {
     const scenario: CustomScenarioConfig = {
       version: 1,
       arena: 'colosseum',
+      colosseumStart: 'wave',
       playerTile: [25, 25],
       placements: [
         { id: 'j1', kind: 'javelinColossus', x: 24, y: 32 },
@@ -308,6 +313,15 @@ describe('Custom Scenario Builder (Colosseum & Inferno)', () => {
 
     render(<Harness />);
 
+    const start = screen.getByRole('combobox', { name: 'Colosseum NPC start' });
+    expect(start).toHaveDisplayValue('Auto (active)');
+    for (const mode of ['wave', 'active']) {
+      fireEvent.change(start, { target: { value: mode } });
+      expect(parseCustomScenario(serializeCustomScenario(latest.value))?.colosseumStart).toBe(mode);
+    }
+    fireEvent.change(start, { target: { value: 'auto' } });
+    expect(latest.value.colosseumStart).toBeUndefined();
+
     // Select the placed Manticore from the Placed Mobs list
     fireEvent.click(screen.getByTitle('Select Manticore (Uncharged)'));
     expect(screen.getByText(/Selected: Mant \(30, 30\)/)).toBeTruthy();
@@ -361,6 +375,7 @@ describe('Custom Scenario Builder (Colosseum & Inferno)', () => {
     const chargedScenario: CustomScenarioConfig = {
       version: 1,
       arena: 'colosseum',
+      colosseumStart: 'wave',
       playerTile: [23, 43],
       placements: [{ id: 'm1', kind: 'manticore', x: 24, y: 36, manticoreMode: paletteR.manticoreMode }],
       countdownSeconds: 3,
@@ -663,6 +678,7 @@ describe('Custom Scenario Builder (Colosseum & Inferno)', () => {
     // Snapshot back from live simulation reproduces living actors + player position
     const captured = snapshotScenarioFromSimulation('colosseum', snap0);
     expect(captured.arena).toBe('colosseum');
+    expect(captured.colosseumStart).toBe('active');
     expect(captured.playerTile).toEqual([25, 25]);
     expect(captured.placements).toHaveLength(11);
     expect(captured.placements.filter((n) => n.kind === 'manticore').map((n) => n.manticoreMode)).toEqual([
@@ -776,6 +792,86 @@ describe('Custom Scenario Builder (Colosseum & Inferno)', () => {
 
     fireEvent.click(screen.getByTitle('Delete saved scenario'));
     expect(onDeleteSaved).toHaveBeenCalledWith('s1');
+  });
+
+  it('preserves earlier seeded Javelin replays even when the pull depends on an escape roll', () => {
+    const scenario = nwJavelinPull;
+    const route = { id: 'pull', name: 'Pull Javelin', waypoints: [moveAt(0, [32, 44]), moveAt(7, [23, 42])] };
+    const plan = simulateRoute(scenario, route, 17);
+    expect(plan.randomMovementTick).toBe(3);
+    const replay = recordSolve(scenario, plan);
+    expect(plan.start.playerTile).toEqual(replay.frames[0]!.state.playerPosition);
+    expect(plan.start.npcs.map((n) => [n.x, n.y])).toEqual(replay.frames[0]!.state.npcs.map((n) => n.position));
+    expect(plan.frames[0]?.moveNote).toBe('Shift-click run to (32, 44)');
+    expect(plan.frames[7]?.moveNote).toBe('Move to (23, 42)');
+    expect(
+      plan.frames
+        .filter((f) => f.events.some((e) => e.kind === 'attack' && e.npcLabel === 'Javelin'))
+        .map((f) => f.tickOffset),
+    ).toEqual([1, 6, 13]);
+    for (const wait of [0, 3, 10]) {
+      const engine = new SimulationEngine({
+        encounter: new SolHereditEncounter(123 + wait),
+        mechanics: {
+          infiniteHealth: true,
+          [COLOSSEUM_START_WAVE_KEY]: '10',
+          [COLOSSEUM_CUSTOM_SCENARIO_KEY]: serializeCustomScenario({
+            ...scenario,
+            colosseumPracticeSeed: COLOSSEUM_SOLVER_SEED,
+          }),
+        },
+      });
+      installColosseumPillarArena();
+      const player = new PlayerInputDriver(engine);
+      for (let i = 0; i < wait; i++) player.advance(scenario.playerTile);
+      for (const frame of plan.frames) {
+        const t = frame.tickOffset;
+        if (t === 0) player.apply({ kind: 'walk', to: [32, 44] });
+        if (t === 7) player.apply({ kind: 'walk', to: [23, 42] });
+        player.advance(engine.getState().playerPosition);
+        const actual = engine.getState();
+        const recorded = replay.frames[t + 1]!.state;
+        expect(actual.playerPosition).toEqual(recorded.playerPosition);
+        expect(actual.npcs.map((n) => n.position)).toEqual(recorded.npcs.map((n) => n.position));
+        const attacks = engine
+          .getLastTickEvents()
+          .flatMap((e) => (isCoreEvent(e, 'attack_started') ? [e.sourceId] : []));
+        expect(attacks).toEqual(frame.events.filter((e) => e.kind === 'attack').map((e) => e.actorId));
+        if (actual.encounter.kind === 'sol_heredit' && recorded.encounter.kind === 'sol_heredit') {
+          expect(actual.encounter.visuals.heldOrbs?.map((o) => o.spotAnimId)).toEqual(
+            recorded.encounter.visuals.heldOrbs?.map((o) => o.spotAnimId),
+          );
+        }
+      }
+    }
+  });
+
+  it('starts visible mobs ready, preserves Manticore staggering and delays only the scheduled adds', () => {
+    const scenario: CustomScenarioConfig = {
+      ...createDefaultScenario('colosseum'),
+      colosseumStart: 'active',
+      placements: [
+        { id: 'm1', kind: 'manticore', x: 29, y: 37, manticoreMode: 'charged_ranged' },
+        { id: 'm2', kind: 'manticore', x: 29, y: 31, manticoreMode: 'charged_magic' },
+        { id: 'j', kind: 'javelinColossus', x: 35, y: 37 },
+        { id: 's', kind: 'serpentShaman', x: 25, y: 39, spawnDelayTicks: 6 },
+      ],
+      reinforcements: ['minotaur'],
+    };
+    const plan = simulateRoute(scenario, { id: 'hold', name: 'Hold', waypoints: [] }, 67);
+    expect(plan.start.npcs).toHaveLength(3);
+    const attacks = (t: number) => plan.frames[t]!.events.filter((e) => e.kind === 'attack').map((e) => e.npcLabel);
+    expect(attacks(0)).toEqual(['Manticore', 'Javelin']);
+    expect(plan.frames[1]!.npcs.map((n) => [n.x, n.y])).toEqual([
+      [29, 37],
+      [29, 31],
+      [35, 37],
+    ]);
+    expect(attacks(5)).toContain('Manticore');
+    expect(plan.frames[5]?.npcs).toHaveLength(3);
+    expect(plan.frames[6]?.events).toContainEqual(expect.objectContaining({ kind: 'arrival', npcLabel: 'Shaman' }));
+    expect(plan.frames.find((f) => attacks(f.tickOffset).includes('Shaman'))?.tickOffset).toBe(9);
+    expect(plan.frames[66]?.events).toContainEqual(expect.objectContaining({ kind: 'arrival', npcLabel: 'Minotaur' }));
   });
 
   it('respects authentic Colosseum T0 spawn ticks, staggered warband/Manticore attacks, pair delay, and delayed spawns', () => {
@@ -971,6 +1067,7 @@ describe('Custom Scenario Builder (Colosseum & Inferno)', () => {
     }
 
     render(<ModalPresetHarness />);
+    expect(screen.getByRole('combobox', { name: 'Colosseum NPC start' })).toHaveDisplayValue('Auto (fresh wave)');
     fireEvent.click(screen.getByRole('tab', { name: /Presets/ }));
     fireEvent.click(screen.getByText('DS: Jav + Mant (W10)'));
     expect(latest.value.placements).toHaveLength(7);
@@ -985,6 +1082,9 @@ describe('Custom Scenario Builder (Colosseum & Inferno)', () => {
     expect(screen.getByRole('button', { name: /Least effort/ }).className).toContain('rl-solver-plan-btn--active');
     expect(screen.getByRole('button', { name: /Best solve/ })).toHaveAttribute('aria-pressed', 'false');
     expect(screen.getByRole('button', { name: /Best solve/ }).className).not.toContain('rl-solver-plan-btn--active');
+    expect(screen.getByRole('slider', { name: 'Plan tick' })).toHaveAttribute('aria-valuetext', 'Start');
+    fireEvent.click(screen.getByRole('button', { name: 'Next plan tick' }));
+    expect(screen.getByRole('slider', { name: 'Plan tick' })).toHaveAttribute('aria-valuetext', 'T+0');
     fireEvent.click(screen.getByRole('button', { name: 'Next plan tick' }));
     expect(screen.getByRole('button', { name: 'Try move at T+1' })).toBeTruthy();
     expect(latest.value.placements).toHaveLength(7);
@@ -1199,6 +1299,7 @@ describe('Custom Scenario Builder (Colosseum & Inferno)', () => {
     expect(easyBtn.className).not.toContain('rl-solver-plan-btn--active');
 
     // Stepping forward and toggling to Least effort on the same route preserves the scrubbed tick and moves selection.
+    fireEvent.click(screen.getByRole('button', { name: 'Next plan tick' }));
     fireEvent.click(screen.getByRole('button', { name: 'Next plan tick' }));
     expect(screen.getByRole('button', { name: 'Try move at T+1' })).toBeTruthy();
     fireEvent.click(easyBtn);

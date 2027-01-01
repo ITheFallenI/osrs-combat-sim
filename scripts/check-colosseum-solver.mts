@@ -21,6 +21,9 @@ for (const { id, scenario } of COLOSSEUM_SPAWN_PRESETS) {
   const report = step.value;
   const best = report.solutions[0];
   assert(best && report.easiest, `Missing recommendations for ${id}`);
+  for (const plan of report.solutions) {
+    assert.equal(plan.randomMovementTick, undefined, `${id} / ${plan.name} depends on a random NPC step`);
+  }
   for (const plan of new Set([best, report.easiest, ...(report.relaxed ? [report.relaxed] : [])])) {
     const replay = recordSolve(scenario, plan, undefined, undefined, objTypeLoader);
     const final = replay.frames.at(-1)!.state;
@@ -35,8 +38,8 @@ for (const { id, scenario } of COLOSSEUM_SPAWN_PRESETS) {
     if (hasWarband(scenario)) assert.equal(plan.fight.policy.walk, true, `${id} must walk for warband`);
     else
       assert(
-        plan.waypoints.every((w) => w.tickOffset >= 3),
-        `${id} moved before T+3 spawn lockout ended`,
+        replay.frames[0]!.state.npcs.every((npc) => npc.spawnTick !== undefined && npc.spawnTick < 0),
+        `${id} started a pillar stack with fresh spawns`,
       );
     assert.equal(
       plan.fight.offPrayer,
@@ -53,8 +56,12 @@ for (const { id, scenario } of COLOSSEUM_SPAWN_PRESETS) {
       offPrayer: best.fight!.offPrayer,
       damage: best.fight!.damage,
       switches: best.switchCount,
+      backToBack: best.consecutiveSwitches,
+      possibleClashes: best.possibleClashes,
       inputs: best.inputs,
       easySwitches: report.easiest.switchCount,
+      easyBackToBack: report.easiest.consecutiveSwitches,
+      easyRoute: report.easiest.name,
       easyInputs: report.easiest.inputs,
       ...(report.relaxed
         ? {

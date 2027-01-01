@@ -61,7 +61,7 @@ export interface ScenarioPlacement {
   readonly x: number;
   readonly y: number;
   readonly manticoreMode?: ManticoreScenarioMode;
-  /** Optional delay in ticks after wave start T0 (0 = spawns at T0; e.g. 6 or 66 for delayed/reinforcement adds). */
+  /** Positive delays schedule a fresh spawn even when the initial group is already active. */
   readonly spawnDelayTicks?: number;
 }
 
@@ -73,6 +73,10 @@ export interface CustomScenarioConfig {
   readonly destroyedPillars?: Readonly<Record<PillarKey, boolean>>;
   readonly redFlag?: boolean;
   readonly countdownSeconds?: number;
+  /** Omit to follow the player start tile. Only the initial Colosseum placements use this. */
+  readonly colosseumStart?: 'wave' | 'active';
+  /** Preserved for reconstruction of older seeded practice recordings. */
+  readonly colosseumPracticeSeed?: number;
   /** Optional Colosseum wave number (1-11) for authentic wave metadata. */
   readonly waveNumber?: number;
   /** Optional authentic T0+66 Colosseum gate reinforcements (e.g. ['minotaur', 'serpentShaman']). */
@@ -81,6 +85,12 @@ export interface CustomScenarioConfig {
   readonly manticoreFirstStyle?: ManticoreWaveFirstStyle;
   /** Optional Colosseum modifiers active from tick 0 on this custom scenario. */
   readonly modifiers?: EncounterModifierSelection;
+}
+
+// Builder policy for hand-placed and imported drills. Moving the player off the
+// wave start (e.g. behind a pillar) sets up a mid-wave position by default.
+export function defaultColosseumStart([x, y]: CustomScenarioConfig['playerTile']): 'wave' | 'active' {
+  return x === COLOSSEUM_WAVE_START_TILE[0] && y === COLOSSEUM_WAVE_START_TILE[1] ? 'wave' : 'active';
 }
 
 export interface SavedScenarioEntry {
@@ -561,6 +571,8 @@ const scenarioSchema = z.object({
     .optional(),
   redFlag: z.boolean().optional(),
   countdownSeconds: z.number().int().min(0).max(5).optional(),
+  colosseumStart: z.enum(['wave', 'active']).optional(),
+  colosseumPracticeSeed: z.number().int().min(0).max(0xffffffff).optional(),
   waveNumber: z.number().int().min(1).max(11).optional(),
   reinforcements: z.array(COLOSSEUM_REINFORCEMENT_SPECIES).max(4).optional(),
   manticoreFirstStyle: z.enum(['ranged', 'magic', 'random']).optional(),
@@ -611,6 +623,10 @@ export function parseCustomScenario(raw: unknown, expectedArena?: ScenarioArenaI
       ...(data.destroyedPillars ? { destroyedPillars: data.destroyedPillars } : {}),
       ...(data.redFlag !== undefined ? { redFlag: data.redFlag } : {}),
       ...(data.countdownSeconds !== undefined ? { countdownSeconds: data.countdownSeconds } : {}),
+      ...(data.arena === 'colosseum' && data.colosseumStart ? { colosseumStart: data.colosseumStart } : {}),
+      ...(data.arena === 'colosseum' && data.colosseumPracticeSeed !== undefined
+        ? { colosseumPracticeSeed: data.colosseumPracticeSeed }
+        : {}),
       ...(data.waveNumber !== undefined ? { waveNumber: data.waveNumber } : {}),
       ...(data.reinforcements && data.reinforcements.length > 0 ? { reinforcements: data.reinforcements } : {}),
       ...(data.manticoreFirstStyle ? { manticoreFirstStyle: data.manticoreFirstStyle } : {}),
@@ -771,6 +787,7 @@ export function snapshotScenarioFromSimulation(arena: ScenarioArenaId, state: Si
     arena,
     playerTile: [Math.round(state.playerPosition[0]), Math.round(state.playerPosition[1])],
     placements,
+    ...(arena === 'colosseum' ? { colosseumStart: 'active' as const } : {}),
     ...(wave?.run && wave.run.wave <= 11 ? { waveNumber: wave.run.wave } : {}),
     ...(wave ? { modifiers: { ...wave.modifiers } } : {}),
     ...(destroyedPillars ? { destroyedPillars } : {}),

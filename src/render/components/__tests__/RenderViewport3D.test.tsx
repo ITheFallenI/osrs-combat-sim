@@ -2296,6 +2296,55 @@ describe('RenderViewport3D mouse input', () => {
     expect(projection3D.getCameraState().yaw).toBe(recorded.yawDeg);
   });
 
+  it('allows orbit camera drag and zoom during camera-free solve playbacks while blocking world clicks', () => {
+    const projection3D = makeProjection3D();
+    const onTileClick = vi.fn();
+    const onContextMenu = vi.fn(() => ({ kind: 'claimed' as const }));
+    render(
+      <RenderViewport3D
+        simulationState={makeSimulationState()}
+        onTileClick={onTileClick}
+        onContextMenu={onContextMenu}
+        showCoordinates={false}
+        renderer={makeRenderer()}
+        sceneBuilder={makeSceneBuilder()}
+        projection3D={projection3D}
+        replayIsReplaying={true}
+        replayPlaying={false}
+        replayPaused={true}
+        replayFrameIndex={3}
+        rightClickMovesCamera={true}
+      />,
+    );
+
+    const canvas = screen.getByLabelText('3D Game Grid');
+    stubCanvasRect(canvas);
+    const initialYaw = projection3D.getCameraState().yaw;
+    const initialFov = projection3D.getCameraState().fovScale;
+
+    // Left-click during replay does not walk or click the world
+    fireEvent.mouseDown(canvas, { button: 0, buttons: 1, clientX: 120, clientY: 120 });
+    expect(onTileClick).not.toHaveBeenCalled();
+
+    // Middle-mouse drag rotates the camera freely
+    fireEvent.mouseDown(window, { button: 1, buttons: 4, clientX: 100, clientY: 100 });
+    fireEvent.mouseMove(window, { buttons: 4, clientX: 140, clientY: 100 });
+    fireEvent.mouseUp(window, { button: 1, buttons: 0 });
+    const yawAfterMiddle = projection3D.getCameraState().yaw;
+    expect(yawAfterMiddle).not.toBe(initialYaw);
+
+    // Right-click drag turns the camera (without opening a live context menu) when rightClickMovesCamera is on
+    fireEvent.mouseDown(canvas, { button: 2, buttons: 2, clientX: 140, clientY: 100 });
+    fireEvent.mouseMove(window, { buttons: 2, clientX: 100, clientY: 100 });
+    fireEvent.mouseUp(window, { button: 2, buttons: 0 });
+    expect(onContextMenu).not.toHaveBeenCalled();
+    expect(projection3D.getCameraState().yaw).not.toBe(yawAfterMiddle);
+
+    // Scroll wheel zooms freely
+    fireEvent.wheel(getViewportContainer(), { deltaY: 100 });
+    expect(projection3D.getCameraState().fovScale).not.toBe(initialFov);
+  });
+
   it('falls back to orbit when the browser refuses the pointer lock', async () => {
     const projection3D = makeProjection3D();
     const canvasProto = window.HTMLCanvasElement.prototype as unknown as {

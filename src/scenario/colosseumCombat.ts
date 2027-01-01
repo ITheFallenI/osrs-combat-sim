@@ -3,6 +3,7 @@ import { isEncounterVisualEvent } from '../core/events/encounterVisual';
 import { applyPlayerInput, type PlayerInput } from '../core/playerInput';
 import type { EngineAction, SimulationEngine } from '../core/SimulationEngine';
 import { COLOSSEUM_DEFAULT_PRESETS, EQUIPMENT_PRESETS } from '../data/playerPresets';
+import { CUSTOM_SCENARIO_SPAWN_TICK } from '../encounters/colosseum/waves/ColosseumWaveRun';
 import { COLOSSUS_ATTACK_RANGE } from '../npcs/colosseum/colossusReach';
 import {
   ARTILLERY_LANDING_TICKS,
@@ -25,19 +26,21 @@ export const WAVE_KIT = EQUIPMENT_PRESETS.sol_heredit![COLOSSEUM_DEFAULT_PRESETS
 export const FIGHT_LIMIT = 600;
 export interface MidFightPhase {
   readonly startTick: number;
+  readonly cue?: string;
   readonly waypoints: readonly SolverWaypoint[];
   readonly holdUntil?: number;
+  readonly fullL?: SolverRoute['fullL'];
 }
 export interface FightPolicy {
   readonly walk: boolean;
   readonly longWalk?: boolean;
   readonly seerFirst: boolean;
-  readonly focus: 'nearest' | 'threat';
-  readonly firstMoveTick?: number;
+  readonly focus: 'nearest' | 'threat' | 'shockwave';
   readonly sidestep?: SolverWaypoint;
   readonly adjustments?: readonly SolverWaypoint[];
   readonly phases?: readonly MidFightPhase[];
   readonly lightSwitches?: boolean;
+  readonly paced?: boolean;
   readonly styleSafe?: boolean;
 }
 export interface FightOptions {
@@ -84,7 +87,7 @@ function reaches(tile: SolverTile, n: Enemy, range: number) {
   return !isUnderNpc([...tile], n.position, n.size) && hasAttackReach(...tile, ...n.position, n.size, range);
 }
 
-function npcThreatRange(kind: ColosseumScenarioNpcKind) {
+export function npcThreatRange(kind: ColosseumScenarioNpcKind) {
   if (kind === 'javelinColossus' || kind === 'shockwaveColossus' || kind === 'manticore') return COLOSSUS_ATTACK_RANGE;
   if (kind === 'serpentShaman') return SERPENT_SHAMAN_ATTACK_RANGE;
   return 1;
@@ -278,16 +281,12 @@ function warbandWalkTile(
     )[0];
 }
 
-function warbandThreatensNextTick(
-  tick: number,
-  from: SolverTile,
-  members: Enemy[],
-  seenAt: ReadonlyMap<string, number>,
-): boolean {
+function warbandThreatensNextTick(tick: number, from: SolverTile, members: Enemy[]): boolean {
   for (const n of members) {
     const profile = warband(n.kindId);
     if (!profile) continue;
-    const spawn = seenAt.get(n.id) ?? 0;
+    // Use the actor's phase even for already-active stacks and delayed spawns.
+    const spawn = (n.spawnTick ?? CUSTOM_SCENARIO_SPAWN_TICK) - CUSTOM_SCENARIO_SPAWN_TICK;
     const elapsed = tick + 1 - spawn - profile.attackPhase;
     if (elapsed < 0 || elapsed % WARBAND_ATTACK_PERIOD_TICKS !== 0) continue;
     // Warbanders run up to 2 tiles/tick to reach a cardinal adjacent slot.
@@ -333,18 +332,22 @@ export class WaveFighter {
   private destination: SolverTile | null = null;
   private prevTile: SolverTile | null = null;
   private opening = true;
+  private nextInputTick = 0;
+  private previousEnemyCount = 0;
   private activePhase = -1;
+  private fullL: SolverRoute['fullL'];
   private lastAttack = -10;
   private dragging = 0;
   private healer?: string;
   private readonly shadows = new Map<string, number>();
-  private readonly warbandSeen = new Map<string, number>();
   private readonly inFlightKill = new Map<string, number>();
   constructor(
     private readonly route: SolverRoute,
     private readonly policy: FightPolicy,
     private readonly range: number,
-  ) {}
+  ) {
+    this.fullL = route.fullL;
+  }
 
   private exposure(tile: SolverTile, enemies: Enemy[], target: string | null) {
     if (this.policy.styleSafe) {
@@ -385,6 +388,7 @@ export class WaveFighter {
     let move: SolverWaypoint | undefined;
     const input = (value: PlayerInput) => {
       clicks++;
+      if (this.policy.paced) this.nextInputTick = tick + 2;
       const next = applyPlayerInput(
         {
           applyAction(action) {
@@ -419,10 +423,12 @@ export class WaveFighter {
     this.prevTile = [...from];
     // Always ingest encounter telegraphs before any early hold return so artillery
     // shadows and Minotaur heals are never missed across phase transitions.
+    let artillery = false;
     for (const ev of engine.getLastTickEvents()) {
       if (!isEncounterVisualEvent(ev)) continue;
       for (const anim of ev.animations) {
         if (anim.clipId === 'heal') this.healer = anim.actorId;
+        if (anim.clipId === 'artillery' && anim.actorId === state.attackTarget) artillery = true;
       }
       for (const graphic of ev.graphics) {
         if (graphic.spotAnimId === JAVELIN_COLOSSUS_SPOTANIMS.artilleryShadow && graphic.target.kind === 'tile')
@@ -437,13 +443,18 @@ export class WaveFighter {
       return kindId && n.alive && n.hp > 0 ? [{ ...n, kindId }] : [];
     });
     const members = enemies.filter((n) => warband(n.kindId));
-    for (const m of members) {
-      if (!this.warbandSeen.has(m.id)) this.warbandSeen.set(m.id, tick === 0 ? 0 : tick - 1);
-    }
+    // Give the player time to see a kill and change prayer before the next peek.
+    if (this.policy.paced && enemies.length < this.previousEnemyCount) this.nextInputTick = tick + 3;
+    this.previousEnemyCount = enemies.length;
     const phases = this.policy.phases;
     if (phases) {
       const started = phases.findIndex((ph) => ph.startTick === tick);
-      if (started >= 0) this.activePhase = started;
+      if (started >= 0) {
+        this.activePhase = started;
+        const phase = phases[started]!;
+        this.fullL = phase.fullL;
+        if (phase.cue) notes.push(phase.cue);
+      }
     }
     const phasePoint = phases?.flatMap((ph) => ph.waypoints).find((w) => w.tickOffset === tick);
     const adjPoint =
@@ -454,13 +465,23 @@ export class WaveFighter {
       return go(point.tile);
     if (this.destination && distance(from, this.destination) === 0) this.destination = null;
     if (this.opening) {
-      const lastOpeningTick = Math.max(this.route.waypoints.at(-1)?.tickOffset ?? 0, this.policy.firstMoveTick ?? 0);
+      const lastOpeningTick = this.route.waypoints.at(-1)?.tickOffset ?? 0;
       // On warband waves, start fighting and kiting as soon as the initial pillar run
       // finishes instead of freezing for a late rotation while Fremenniks swarm you.
       const holdForWaypoints =
         members.length && !this.route.pull ? tick < Math.min(lastOpeningTick, 4) : tick < lastOpeningTick;
       if (holdForWaypoints || this.destination || tick <= (this.route.pull?.alignedAt ?? -1)) return result();
+      const wait = this.route.waitForTarget;
+      if (
+        wait &&
+        tick < wait.until &&
+        !members.length &&
+        !this.shadows.size &&
+        enemies.some((n) => n.id === wait.actorId && !reaches(from, n, this.range))
+      )
+        return result();
       this.opening = false;
+      if (this.policy.paced) this.nextInputTick = Math.max(this.nextInputTick, tick + 1);
     }
     const danger = state.encounter.kind === 'sol_heredit' ? state.encounter.state : null;
     const blocked = (tile: SolverTile): boolean =>
@@ -469,8 +490,29 @@ export class WaveFighter {
           danger?.moltenPoolTiles?.some((t) => distance(t, tile) === 0) ||
           danger?.solarflareTiles.some((t) => distance(t, tile) === 0),
       );
+    // A late sideways dodge can free the front NPC. Instead, when fighting
+    // an isolated Javelin, bait the marker straight out from the pillar and
+    // tuck back as soon as it locks. The gap between throws accommodates
+    // one protected attack from the front NPC. Validate both in the fight.
+    if (this.fullL && enemies.length > 1 && !members.length) {
+      const { corner, bait } = this.fullL;
+      const clear = (tile: SolverTile) =>
+        isScenarioTileWalkable('colosseum', ...tile) &&
+        !blocked(tile) &&
+        !enemies.some((n) => isUnderNpc([...tile], n.position, n.size));
+      if (artillery && !distance(from, corner) && clear(bait)) {
+        notes.push('Bait artillery');
+        return go(bait);
+      }
+      if (!distance(from, bait) && (this.shadows.get(bait.join(',')) ?? -1) > tick && clear(corner)) {
+        notes.push('Return to corner');
+        return go(corner);
+      }
+    }
+    const landing = this.shadows.get(from.join(','));
     if (
-      this.shadows.get(from.join(',')) === tick + 1 ||
+      landing === tick + 1 ||
+      (this.policy.paced && landing === tick + 2) ||
       danger?.moltenPoolTiles?.some((t) => distance(t, from) === 0)
     ) {
       const [x, y] = from;
@@ -501,11 +543,11 @@ export class WaveFighter {
         return result();
       this.activePhase = -1;
     }
-    if (!enemies.length) return result();
+    // Scheduled movement and hazard dodges above always take priority.
+    if (!enemies.length || tick < this.nextInputTick) return result();
     const current = enemies.find((n) => n.id === state.attackTarget);
     const activeMembers = members.filter((n) => !this.isDoomed(n.id, tick));
-    const imminentWarband =
-      members.length > 0 && this.policy.walk && warbandThreatensNextTick(tick, from, members, this.warbandSeen);
+    const imminentWarband = members.length > 0 && this.policy.walk && warbandThreatensNextTick(tick, from, members);
     const nearbyWarband = activeMembers.some((n) => distance(from, n.position) <= 4);
     if (
       members.length &&
@@ -549,9 +591,15 @@ export class WaveFighter {
       const step = reveal(from, enemies, this.range, this.policy.styleSafe);
       if (step) return go(step);
     }
+    // The Javelin can appear a tick before the rear Shockwave. Switch to the
+    // mage once it is in range, without chasing it through cover.
+    const shockwave =
+      this.policy.focus === 'shockwave' ? pool.find((n) => n.kindId === 'shockwaveColossus') : undefined;
     const preferred = current && pool.includes(current) ? current : undefined;
     const target =
-      preferred ?? (pool.length ? pool : enemies).sort((a, b) => priority(a) - priority(b) || a.hp - b.hp)[0]!;
+      shockwave ??
+      preferred ??
+      (pool.length ? pool : enemies).sort((a, b) => priority(a) - priority(b) || a.hp - b.hp)[0]!;
     if (target === healer && !reaches(from, target, this.range) && target !== current) {
       const step = reveal(from, [target], this.range, this.policy.styleSafe);
       if (step) return go(step);
@@ -571,8 +619,9 @@ export class WaveFighter {
       if (step) return go(step);
     }
     const weapon = weapons[style];
+    const budget = this.policy.paced ? 1 : 2;
     if (engine.playerEquipment.weapon !== weapon.id) {
-      if (clicks >= 2) return result();
+      if (clicks >= budget) return result();
       const inventoryIndex = engine.inventory.findIndex((item) => item?.id === weapon.id);
       if (inventoryIndex < 0) throw new Error(`Missing ${weapon.name} in Waves Max.`);
       input({
@@ -605,19 +654,19 @@ export class WaveFighter {
       // incoming attacks still have to beat the complete gear switch.
       if (this.policy.lightSwitches && slot !== 'amulet') continue;
       if (engine.playerEquipment[slot] === itemId) continue;
-      if (clicks >= 2) return result();
+      if (clicks >= budget) return result();
       const inventoryIndex = engine.inventory.findIndex((item) => item?.id === itemId);
       if (inventoryIndex < 0) throw new Error(`Missing ${label} in Waves Max.`);
       input({ kind: 'action', action: { type: 'equipFromInventory', slot, itemId, inventoryIndex } });
       notes.push(label);
     }
-    if (clicks >= 2) return result();
+    if (clicks >= budget) return result();
     if (!engine.boostPrayers.includes(weapon.prayer)) {
       input({ kind: 'action', action: { type: 'offensivePrayer', prayer: weapon.prayer } });
       notes.push(weapon.prayer);
     }
     // Keep moving on any tick where standing still would let a Fremennik attack next tick.
-    if (imminentWarband || state.playerAttackCooldown > 1 || clicks >= 2) return result();
+    if (imminentWarband || state.playerAttackCooldown > 1 || clicks >= budget) return result();
     // Wait behind cover for the melee switch or approaching warbander rather than running out.
     if (role && !reaches(from, target, style === 'melee' ? 2 : this.range)) return result();
     // Attacking an NPC replaces any active walk in OSRS, so clear our tracked walk destination.

@@ -19,12 +19,13 @@ import type { ObjTypeLoader } from '../rs/config/objtype/ObjTypeLoader';
 import { MAP_SQUARE_SIZE } from '../rs/map/MapLoader';
 import type { PlayerEquipment } from '../rs/model/PlayerModelLoader';
 import type { NpcHighlightEntry } from '../types/npcHighlight';
-import { type Coordinate, PrayerType } from '../types/simulation';
+import { type Coordinate, PrayerType, type SimulationState } from '../types/simulation';
 import { DEFAULT_TILE_INDICATOR_CONFIG } from '../types/tileIndicators';
 import {
   FIGHT_LIMIT,
   type FightOptions,
   type FightResult,
+  npcThreatRange,
   type PlayerTurn,
   WAVE_KIT,
   WaveFighter,
@@ -43,6 +44,8 @@ import {
   serializeCustomScenario,
 } from './customScenario';
 
+export const COLOSSEUM_SOLVER_SEED = 42;
+
 type SolverNpc = ScenarioPlacement & { kind: ColosseumScenarioNpcKind; hp: number };
 export type SolverPrayer = 'range' | 'magic' | 'melee' | 'manticore_unknown';
 export type SolverTile = readonly [number, number];
@@ -55,7 +58,7 @@ export interface SolverWaypoint {
 interface SolverEvent {
   readonly actorId: string;
   readonly npcLabel: string;
-  readonly kind: 'attack' | 'charge' | 'arrival' | 'target' | 'launch' | 'hit' | 'kill';
+  readonly kind: 'attack' | 'charge' | 'artillery' | 'arrival' | 'target' | 'launch' | 'hit' | 'kill';
   readonly damage?: number;
   readonly hp?: number;
   readonly style?: SolverPrayer;
@@ -83,10 +86,16 @@ export interface SolverRoute {
   readonly id: string;
   readonly name: string;
   readonly waypoints: readonly SolverWaypoint[];
+  /** End of a full L around a pillar and the next tile away from its face. */
+  readonly fullL?: { readonly corner: SolverTile; readonly bait: SolverTile };
   readonly pull?: { actorId: string; label: string; alignedAt: number };
+  /** Stay behind the new pillar while an isolated target walks into reach. */
+  readonly waitForTarget?: { actorId: string; until: number };
 }
 
 export interface ColosseumSolvePlan extends SolverRoute {
+  /** First NPC movement draw, including attempts that rolled a blocked direction. */
+  readonly randomMovementTick?: number;
   readonly verdict: 'safespotted' | 'clean_offtick' | 'clash';
   readonly clashCount: number;
   readonly possibleClashes: number;
@@ -97,6 +106,7 @@ export interface ColosseumSolvePlan extends SolverRoute {
   readonly volley: 'staggered' | 'synced' | null;
   readonly attackCount: number;
   readonly switchCount: number;
+  readonly consecutiveSwitches: number;
   readonly juggleAttacks: number;
   readonly maxStyles: number;
   readonly hazardCount: number;
@@ -105,8 +115,27 @@ export interface ColosseumSolvePlan extends SolverRoute {
   readonly inputs: number;
   readonly tightInputs: number;
   readonly timeline: readonly SolverFrame[];
+  /** Replay frame zero, before the first ground click and all T+0 turns. */
+  readonly start: Pick<SolverFrame, 'playerTile' | 'playerHP' | 'npcs' | 'events'>;
   readonly frames: readonly SolverFrame[];
   readonly playerPath: readonly SolverTile[];
+}
+
+function solverNpcs(state: SimulationState): SolverNpc[] {
+  const npcs: SolverNpc[] = [];
+  for (const npc of state.npcs) {
+    const kind = colosseumKindFromNpcType(npc.npcTypeId);
+    if (!npc.alive || !kind) continue;
+    npcs.push({
+      id: npc.id,
+      hp: npc.hp,
+      kind,
+      x: npc.position[0],
+      y: npc.position[1],
+      ...(kind === 'manticore' ? { manticoreMode: heldManticoreMode(state, npc.id) } : {}),
+    });
+  }
+  return npcs;
 }
 
 export function solverPrayerLabel(prayer: SolverPrayer): string {
@@ -163,15 +192,24 @@ function withEngine<T>(
   scenario: CustomScenarioConfig,
   loader: ObjTypeLoader | undefined,
   finiteHP: boolean,
-  run: (engine: SimulationEngine) => T,
+  run: (engine: SimulationEngine, movement: { firstDraw?: number }) => T,
 ): T {
   const arena = getArenaConfig();
   const fallback = getArenaAllowUnboundedFallback();
   try {
+    const movement: { firstDraw?: number } = {};
     const engine = new SimulationEngine({
-      encounter: new SolHereditEncounter(42),
+      encounter: new SolHereditEncounter(
+        COLOSSEUM_SOLVER_SEED,
+        {},
+        {
+          onRandomMovement(tick) {
+            movement.firstDraw ??= tick - CUSTOM_SCENARIO_SPAWN_TICK;
+          },
+        },
+      ),
       enableIntro: false,
-      combatSeed: 42,
+      combatSeed: COLOSSEUM_SOLVER_SEED,
       mechanics: {
         infiniteHealth: !finiteHP,
         ...(loader ? { autoPrepot: true } : {}),
@@ -190,7 +228,7 @@ function withEngine<T>(
     }
     solverArena ??= buildSolverArena();
     setArenaConfig(solverArena, false);
-    return run(engine);
+    return run(engine, movement);
   } finally {
     // Restore even between batches of a cancelled search, before the browser can paint.
     setArenaConfig(arena, fallback);
@@ -204,6 +242,57 @@ function targetAt(route: SolverRoute, offset: number, start: SolverTile): Coordi
     tile = point.tile;
   }
   return [...tile];
+}
+
+// Move known protection changes into nearby gaps. Keep the launch reminder,
+// and let the protected simulation and replay use the same earlier input.
+function spaceProtection(frames: SolverFrame[]) {
+  let earliest = 0;
+  let last: PrayerType | null = null;
+  const busy = (tick: number) => !!frames[tick]?.turn?.clicks;
+  for (const f of frames) {
+    const { tickOffset: tick, samplePrayer, recommendedPrayer } = f;
+    if (samplePrayer && samplePrayer !== last && !f.isClash && recommendedPrayer === sampledStyle(samplePrayer)) {
+      let chosen = tick;
+      for (let i = Math.max(earliest, tick - 4); i <= tick; i++) {
+        if (busy(i)) continue;
+        if (chosen === tick) chosen = i;
+        if (!busy(i - 1) && !busy(i + 1)) {
+          chosen = i;
+          break;
+        }
+      }
+      if (chosen < tick) {
+        const early = frames[chosen]!;
+        const turn = early.turn!;
+        frames[chosen] = {
+          ...early,
+          samplePrayer,
+          recommendedPrayer,
+          turn: { ...turn, notes: [...turn.notes, 'Switch early'] },
+        };
+      }
+    }
+    if (samplePrayer) last = samplePrayer;
+    if (samplePrayer || f.events.some((e) => e.kind === 'kill')) earliest = tick + 1;
+  }
+}
+
+function countInputs(frames: SolverFrame[]) {
+  let inputs = 0;
+  let tightInputs = 0;
+  let previous = -2;
+  let prayer: PrayerType | null = null;
+  for (const f of frames) {
+    const change = f.samplePrayer !== null && f.samplePrayer !== prayer;
+    if (change) prayer = f.samplePrayer;
+    const clicks = (f.turn?.clicks ?? Number(!!f.moveNote)) + Number(change);
+    if (!clicks) continue;
+    inputs += clicks;
+    tightInputs += clicks - 1 + Number(f.tickOffset - previous <= 1);
+    previous = f.tickOffset;
+  }
+  return { inputs, tightInputs };
 }
 
 export function simulateRoute(
@@ -225,10 +314,16 @@ export function simulateRoute(
   ) {
     throw new Error('Invalid route or preview length.');
   }
-  return withEngine(scenario, combat?.loader, !!combat?.prayers, (engine) => {
+  return withEngine(scenario, combat?.loader, !!combat?.prayers, (engine, movement) => {
     const fighter = combat && new WaveFighter(route, combat.policy, range);
     const moves: SolverWaypoint[] = [];
     let previous = engine.getState();
+    const start: ColosseumSolvePlan['start'] = {
+      playerTile: [...previous.playerPosition],
+      playerHP: previous.playerHP,
+      npcs: solverNpcs(previous),
+      events: [],
+    };
     let kills = 0;
     let cleared = false;
     const frames: SolverFrame[] = [];
@@ -246,19 +341,12 @@ export function simulateRoute(
     const copies = new Map<ColosseumScenarioNpcKind, number>();
     let attackCount = 0;
     let switchCount = 0;
+    let consecutiveSwitches = 0;
     let juggleAttacks = 0;
     let maxStyles = 0;
     let lastPrayer: PrayerType | null = null;
     let lastPrayerTick = -10;
     const recentPrayers: { tick: number; prayer: PrayerType }[] = [];
-    let inputs = 0;
-    let tightInputs = 0;
-    let previousInput = -2;
-    const countInput = (tick: number) => {
-      inputs++;
-      if (tick - previousInput <= 1) tightInputs++;
-      previousInput = tick;
-    };
 
     for (let tickOffset = 0; tickOffset < horizon; tickOffset++) {
       const expectedPrayer = combat?.prayers?.[tickOffset];
@@ -274,10 +362,9 @@ export function simulateRoute(
       if (last[0] !== playerTile[0] || last[1] !== playerTile[1]) playerPath.push(playerTile);
 
       const events: SolverEvent[] = [];
-      const npcs: SolverNpc[] = [];
-      for (const npc of state.npcs) {
-        const kind = colosseumKindFromNpcType(npc.npcTypeId);
-        if (!npc.alive || !kind) continue;
+      const npcs = solverNpcs(state);
+      for (const npc of npcs) {
+        const { kind } = npc;
         if (!known.has(npc.id)) {
           const number = (copies.get(kind) ?? 0) + 1;
           copies.set(kind, number);
@@ -287,14 +374,6 @@ export function simulateRoute(
           if (kind === 'manticore') modes.set(npc.id, manticores[modes.size]?.manticoreMode ?? 'uncharged');
           if (tickOffset > 0) events.push({ actorId: npc.id, npcLabel: label, kind: 'arrival' });
         }
-        npcs.push({
-          id: npc.id,
-          hp: npc.hp,
-          kind,
-          x: npc.position[0],
-          y: npc.position[1],
-          ...(kind === 'manticore' ? { manticoreMode: heldManticoreMode(state, npc.id) } : {}),
-        });
       }
 
       for (const action of turn?.actions ?? []) {
@@ -311,10 +390,16 @@ export function simulateRoute(
       const prayers: PrayerType[] = [];
       let uncertain = false;
       let fixed = false;
-      let recommendedPrayer: SolverPrayer | null = null;
       for (const ev of engine.getLastTickEvents()) {
         if (isEncounterVisualEvent(ev)) {
           for (const anim of ev.animations) {
+            if (anim.clipId === 'artillery' && known.has(anim.actorId)) {
+              events.push({
+                actorId: anim.actorId,
+                npcLabel: `${known.get(anim.actorId)} artillery`,
+                kind: 'artillery',
+              });
+            }
             if (anim.clipId === 'charge' && modes.has(anim.actorId)) {
               orbCount.set(anim.actorId, 0);
               events.push({ actorId: anim.actorId, npcLabel: known.get(anim.actorId)!, kind: 'charge' });
@@ -351,8 +436,13 @@ export function simulateRoute(
         prayers.push(protection[ev.style]);
         attackCount++;
         attacks.add(id);
-        recommendedPrayer = unknown ? 'manticore_unknown' : ev.style;
-        events.push({ actorId: id, npcLabel, kind: 'attack', style: recommendedPrayer, orbIndex });
+        events.push({
+          actorId: id,
+          npcLabel,
+          kind: 'attack',
+          style: unknown ? 'manticore_unknown' : ev.style,
+          orbIndex,
+        });
       }
       // Random Manticores share a wave order. Two of the same orb slot agree under either
       // order, but a fixed style alongside a hidden first or second orb can conflict.
@@ -371,12 +461,17 @@ export function simulateRoute(
       const samplePrayer: PrayerType | null =
         [...styles].sort((a, b) => count(b) - count(a) || Number(b === lastPrayer) - Number(a === lastPrayer))[0] ??
         null;
-      const moveNote = turn ? turn.move?.note : route.waypoints.find((w) => w.tickOffset === tickOffset)?.note;
-      for (let i = 0; i < (turn?.clicks ?? Number(!!moveNote)); i++) countInput(tickOffset);
+      // A ground click under a mob must bypass the NPC action. Check the tile
+      // before the click, not after this tick's movement has changed the stack.
+      const move = turn ? turn.move : route.waypoints.find((w) => w.tickOffset === tickOffset);
+      const underMob = move && previous.npcs.some((n) => n.alive && isUnderNpcRaw(...move.tile, ...n.position, n.size));
+      const moveNote = underMob
+        ? `${turn?.actions.some((a) => a.type === 'ctrlClick' && a.ctrlKey) ? 'Shift+Ctrl-click walk' : 'Shift-click run'} to (${move.tile.join(', ')})`
+        : move?.note;
       if (samplePrayer !== null) {
-        if (lastPrayer !== samplePrayer) countInput(tickOffset);
         if (lastPrayer && lastPrayer !== samplePrayer) {
           switchCount++;
+          if (tickOffset === lastPrayerTick + 1) consecutiveSwitches++;
           if (tickOffset - lastPrayerTick <= 5) juggleAttacks++;
         }
         recentPrayers.push({ tick: tickOffset, prayer: samplePrayer });
@@ -414,14 +509,13 @@ export function simulateRoute(
         playerHP: state.playerHP,
         hazards,
         dependsOnOrbs,
-        recommendedPrayer:
-          combat || (isClash && !uncertain)
-            ? sampledStyle(samplePrayer)
-            : dependsOnOrbs
-              ? [...knownStyles][0]!
-              : uncertain
-                ? 'manticore_unknown'
-                : recommendedPrayer,
+        // A colour in a sample replay cannot tell a practising player which
+        // of the two opening orb orders they will see.
+        recommendedPrayer: !uncertain
+          ? sampledStyle(samplePrayer)
+          : dependsOnOrbs
+            ? [...knownStyles][0]!
+            : 'manticore_unknown',
         samplePrayer,
         isClash,
         sampleClash: styles.size > 1,
@@ -433,6 +527,7 @@ export function simulateRoute(
         if (cleared || !state.isAlive || !engine.canAdvance()) break;
       }
     }
+    if (combat?.policy.paced) spaceProtection(frames);
     const final = frames[frames.length - 1]!;
     const visible = (f: SolverFrame) =>
       f.npcs.filter((n) =>
@@ -446,13 +541,36 @@ export function simulateRoute(
         hasAttackReach(...final.playerTile, n.x, n.y, size, range)
       );
     });
-    const activeNpcCount = new Set([...attacks, ...seen.map((n) => n.id)]).size;
-    const solo = seen.length === 1 && final.npcs.length > 1 ? reachable[0] : undefined;
+    // Ignore idle pillar-pinned NPCs outside their own attack range when checking
+    // whether an L or corner stack genuinely isolates a single live threat.
+    const tail = frames.length >= 3 ? frames.slice(-3) : [];
+    const pinnedOutOfRange = new Set(
+      seen
+        .filter((n) => {
+          if (attacks.has(n.id) || tail.length < 3) return false;
+          const reach = Math.max(range, npcThreatRange(n.kind));
+          const size = scenarioNpcSize(n.kind);
+          return tail.every((f) => {
+            const match = f.npcs.find((p) => p.id === n.id);
+            return (
+              match &&
+              match.x === n.x &&
+              match.y === n.y &&
+              !hasAttackReach(...f.playerTile, match.x, match.y, size, reach)
+            );
+          });
+        })
+        .map((n) => n.id),
+    );
+    const threats = (f: SolverFrame) => visible(f).filter((n) => !pinnedOutOfRange.has(n.id));
+    const endThreats = threats(final);
+    const activeNpcCount = new Set([...attacks, ...endThreats.map((n) => n.id)]).size;
+    const solo = endThreats.length === 1 && final.npcs.length > 1 ? reachable[0] : undefined;
     const isolated =
       solo &&
       frames.length >= 3 &&
       frames.slice(-3, -1).every((f) => {
-        const prior = visible(f);
+        const prior = threats(f);
         return prior.length === 1 && prior[0]!.id === solo.id;
       })
         ? solo
@@ -467,6 +585,8 @@ export function simulateRoute(
     const clashCount = frames.filter((f) => f.isClash).length;
     return {
       ...route,
+      start,
+      randomMovementTick: movement.firstDraw,
       ...(combat
         ? {
             waypoints: moves,
@@ -486,13 +606,13 @@ export function simulateRoute(
       possibleClashes: frames.filter((f) => f.dependsOnOrbs).length,
       frames,
       playerPath,
-      inputs,
-      tightInputs,
+      ...countInputs(frames),
       reachable,
       endTargets: seen,
       hazardCount,
       attackCount,
       switchCount,
+      consecutiveSwitches,
       juggleAttacks,
       maxStyles,
       clashCount,

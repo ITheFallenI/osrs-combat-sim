@@ -7,6 +7,8 @@ import { COLOSSEUM_SPAWN_PRESETS } from '../colosseumPresets';
 import { recordSolve, simulateRoute } from '../colosseumSimulation';
 import { afterTarget, moveAt, searchColosseumRoom } from '../colosseumSolver';
 import type { CustomScenarioConfig } from '../customScenario';
+import { nwFullL, nwReversedL } from './fixtures/nwFullL';
+import { nwJavelinPull, nwRearShockwave } from './fixtures/nwJavelinPull';
 
 const arena = getArenaConfig();
 const fallback = getArenaAllowUnboundedFallback();
@@ -20,6 +22,107 @@ describe.skipIf(skipWithoutRealCache('pinned'))('full-room solver with Waves Max
   beforeAll(async () => {
     loader = (await loadCacheLoaders('pinned')).objTypeLoader;
   }, REAL_CACHE_TEST_TIMEOUT_MS);
+
+  it.each([
+    ['Shockwave', nwFullL],
+    ['Javelin', nwReversedL],
+  ] as const)(
+    'finishes a full L with the rear %s first and replays every click',
+    {
+      timeout: REAL_CACHE_TEST_TIMEOUT_MS,
+    },
+    (rear, scenario) => {
+      const search = searchColosseumRoom(scenario, loader);
+      let result = search.next();
+      while (!result.done) result = search.next();
+      const easy = result.value.easiest!;
+      expect(easy.name).toContain('Full L');
+      expect(easy.waypoints.slice(0, 2).map((w) => w.tile)).toEqual([
+        [23, 43],
+        [26, 40],
+      ]);
+      expect(easy.fight).toMatchObject({ outcome: 'clear', kills: 2, offPrayer: 0, damage: 0 });
+      expect(easy.clashCount + easy.hazardCount + easy.consecutiveSwitches).toBe(0);
+      expect(easy.tightInputs).toBe(0);
+      expect(easy.randomMovementTick).toBeUndefined();
+      const first = easy.frames.find((f) => f.events.some((e) => e.kind === 'kill'))!;
+      expect(first.events.find((e) => e.kind === 'kill')?.npcLabel).toBe(rear);
+      const opening = easy.frames.slice(0, first.tickOffset);
+      const launches = opening.flatMap((f) => f.events.filter((e) => e.kind === 'launch'));
+      expect(launches.length).toBeGreaterThan(0);
+      expect(launches.every((e) => e.npcLabel === rear && e.style === 'range')).toBe(true);
+      const other = opening.filter((f) => f.events.some((e) => e.kind === 'attack' && e.npcLabel !== rear));
+      if (rear === 'Shockwave') {
+        expect(other).toEqual([]);
+        expect(easy.switchCount).toBe(1);
+        expect(opening.slice(4).every((f) => f.playerTile[0] === 26 && f.playerTile[1] === 40)).toBe(true);
+      } else {
+        const rotate = easy.waypoints[2]!;
+        expect(rotate.tile).toEqual([24, 25]);
+        const throws = opening.filter(
+          (f) => f.tickOffset < rotate.tickOffset && f.events.some((e) => e.kind === 'attack'),
+        );
+        expect(throws).toHaveLength(4);
+        const last = throws.at(-1)!.tickOffset;
+        expect(rotate.tickOffset).toBe(last + 3);
+        expect(easy.timeline.find((f) => f.tickOffset === last + 1)).toMatchObject({
+          recommendedPrayer: 'magic',
+          turn: { notes: ['Switch early'] },
+        });
+        expect(opening.some((f) => f.turn?.notes.includes('Bait artillery'))).toBe(false);
+        expect(other.length).toBeGreaterThan(0);
+        expect(other.every((f) => f.tickOffset > rotate.tickOffset && f.playerTile[1] > 25)).toBe(true);
+        for (const depart of [last + 1, last + 2, last + 3]) {
+          const route = { ...nw, waypoints: [...easy.waypoints.slice(0, 2), moveAt(depart, rotate.tile)] };
+          const preview = simulateRoute(scenario, route, depart + 28);
+          expect(preview.isolated?.kind).toBe('javelinColossus');
+          expect(preview.randomMovementTick).toBeUndefined();
+          expect(preview.clashCount + preview.hazardCount + preview.consecutiveSwitches).toBe(0);
+          const variant = result.value.solutions.find(
+            (p) => p.waypoints[2]?.tickOffset === depart && p.waypoints[2]?.tile.join() === rotate.tile.join(),
+          );
+          expect(variant?.fight).toMatchObject({ outcome: 'clear', kills: 2, offPrayer: 0, damage: 0 });
+        }
+
+        // Staying at NW and baiting each special is still available as a faster option.
+        const trap = result.value.solutions.find(
+          (p) =>
+            p.fight?.outcome === 'clear' &&
+            !p.fight.offPrayer &&
+            p.timeline.some((f) => f.turn?.notes.includes('Bait artillery')),
+        )!;
+        const trapped = trap.frames.slice(
+          0,
+          trap.frames.findIndex((f) => f.events.some((e) => e.kind === 'kill')),
+        );
+        const baits = trapped.filter((f) => f.turn?.notes.includes('Bait artillery'));
+        const exposed = trapped.filter((f) => f.events.some((e) => e.kind === 'attack' && e.npcLabel !== rear));
+        expect(baits.length).toBeGreaterThan(0);
+        expect(exposed.map((f) => f.tickOffset)).toEqual(baits.map((f) => f.tickOffset + 1));
+        for (const f of baits) {
+          expect(f.playerTile).toEqual([26, 39]);
+          expect(trap.frames[f.tickOffset + 1]?.recommendedPrayer).toBe('magic');
+          expect(trap.frames[f.tickOffset + 2]?.playerTile).toEqual([26, 40]);
+        }
+        expect(recordSolve(scenario, trap, undefined, undefined, loader).frames.at(-1)?.state.encounter).toMatchObject({
+          state: { run: { stage: 'intermission' } },
+        });
+      }
+      const replay = recordSolve(scenario, easy, undefined, undefined, loader);
+      const prayerTicks = replay.frames.flatMap((f, index) =>
+        f.actions.some((action) => action.type === 'protectionPrayer') ? [index - 1] : [],
+      );
+      const inputs = easy.frames.flatMap((f) => {
+        const count = (f.turn?.clicks ?? 0) + Number(prayerTicks.includes(f.tickOffset));
+        expect(count).toBeLessThanOrEqual(1);
+        return count ? [f.tickOffset] : [];
+      });
+      expect(inputs).toHaveLength(easy.inputs);
+      expect(inputs.every((tick, i) => !i || tick - inputs[i - 1]! >= 2)).toBe(true);
+      if (rear === 'Javelin') expect(prayerTicks.slice(0, 3)).toEqual([4, 20, 40]);
+      expect(replay.frames.at(-1)?.state.encounter).toMatchObject({ state: { run: { stage: 'intermission' } } });
+    },
+  );
 
   function run(scenario: CustomScenarioConfig, ticks = FIGHT_LIMIT) {
     const options: FightOptions = { loader, policy };
@@ -90,11 +193,85 @@ describe.skipIf(skipWithoutRealCache('pinned'))('full-room solver with Waves Max
     expect(frame.npcs.find((n) => n.id === pull.pull!.actorId)?.x).toBe(frame.playerTile[0]);
     for (const plan of [report.solutions[0]!, report.easiest!, pull]) {
       expect(plan.fight).toMatchObject({ outcome: 'clear', kills: 5 });
-      expect(plan.waypoints.every((w) => w.tickOffset >= 3)).toBe(true);
+      expect(plan.waypoints[0]?.tickOffset).toBe(0);
       expect(plan.frames.at(-1)!.npcs).toEqual([]);
       expect(afterTarget(report, plan, pull.pull!.actorId)).toBeNull();
       expect(recordSolve(scenario, plan, undefined, undefined, loader).frames.length).toBe(plan.frames.length + 1);
     }
+  });
+
+  it('clears the photographed double Manticore room without any underfoot rolls in the full fight', {
+    timeout: REAL_CACHE_TEST_TIMEOUT_MS,
+  }, () => {
+    const search = searchColosseumRoom(nwJavelinPull, loader);
+    let result = search.next();
+    while (!result.done) result = search.next();
+    const { solutions, easiest: easy } = result.value;
+    expect(solutions.every((p) => p.randomMovementTick === undefined)).toBe(true);
+    expect(easy).toBeDefined();
+    expect(easy!.pull?.label).not.toBe('Javelin');
+    expect(easy!.name).toContain('Rotate SE');
+    expect(easy!.clashCount).toBe(0);
+    expect(easy!.frames[0]?.moveNote).not.toBe('Shift-click run to (32, 44)');
+    expect(easy!.fight).toMatchObject({ outcome: 'clear', kills: 3, offPrayer: 0, damage: 0 });
+    const replay = recordSolve(nwJavelinPull, easy!, undefined, undefined, loader);
+    expect(replay.frames.at(-1)?.state.encounter).toMatchObject({ state: { run: { stage: 'intermission' } } });
+  });
+
+  it('compares a rotation and a Shockwave-first flank that keeps the Manticore covered', {
+    timeout: REAL_CACHE_TEST_TIMEOUT_MS,
+  }, () => {
+    const search = searchColosseumRoom(nwRearShockwave, loader);
+    let result = search.next();
+    while (!result.done) result = search.next();
+    const { solutions } = result.value;
+    const easy = result.value.easiest!;
+    expect(solutions.every((p) => p.randomMovementTick === undefined)).toBe(true);
+    expect(solutions.some((p) => p.name.includes('Rotate') && p.fight?.outcome === 'clear')).toBe(true);
+    const side = solutions.find((p) => {
+      const first = p.frames.find((f) => f.events.some((e) => e.kind === 'kill'));
+      if (!first?.events.some((e) => e.kind === 'kill' && e.npcLabel === 'Shockwave')) return false;
+      const threats = p.frames
+        .slice(0, first.tickOffset + 1)
+        .flatMap((f) => f.events.filter((e) => e.kind === 'attack').map((e) => e.npcLabel));
+      return (
+        p.fight?.outcome === 'clear' &&
+        p.clashCount === 0 &&
+        threats.includes('Javelin') &&
+        threats.includes('Shockwave') &&
+        !threats.includes('Manticore')
+      );
+    });
+    expect(side).toBeDefined();
+    expect(easy.fight).toMatchObject({ outcome: 'clear', kills: 3, offPrayer: 0, damage: 0 });
+    expect(easy.clashCount).toBe(0);
+    expect(easy).not.toBe(solutions[0]);
+    expect(easy.consecutiveSwitches).toBeLessThan(solutions[0]!.consecutiveSwitches);
+    expect(easy.fight?.policy.focus).toBe('shockwave');
+    expect(easy.waypoints.slice(0, 3).map((w) => [w.tickOffset, ...w.tile])).toEqual([
+      [0, 22, 40],
+      [1, 23, 42],
+      [2, 22, 40],
+    ]);
+    const kills = easy.timeline.flatMap((f) => f.events.filter((e) => e.kind === 'kill').map((e) => e.npcLabel));
+    expect(kills).toEqual(['Shockwave', 'Javelin', 'Manticore']);
+    const opening = easy.timeline.slice(
+      0,
+      easy.timeline.findIndex((f) => f.events.some((e) => e.kind === 'kill')),
+    );
+    const flicks = opening.filter((f) => f.events.some((e) => e.kind === 'attack'));
+    expect(flicks.map((f) => f.recommendedPrayer)).toEqual([
+      'range',
+      'magic',
+      'range',
+      'magic',
+      'range',
+      'magic',
+      'range',
+    ]);
+    expect(flicks.slice(1).every((f, i) => f.tickOffset - flicks[i]!.tickOffset >= 2)).toBe(true);
+    const replay = recordSolve(nwRearShockwave, easy, undefined, undefined, loader);
+    expect(replay.frames.at(-1)?.state.encounter).toMatchObject({ state: { run: { stage: 'intermission' } } });
   });
 
   it('destacks Shockwave out of Jav + Jav + Shock for a low-switch full-room clear', {
@@ -120,7 +297,7 @@ describe.skipIf(skipWithoutRealCache('pinned'))('full-room solver with Waves Max
     for (const plan of [best, easy]) {
       expect(plan.name).toContain('Destack Shockwave');
       expect(plan.fight).toMatchObject({ outcome: 'clear', kills: 3, offPrayer: 0, damage: 0 });
-      expect(plan.waypoints.every((w) => w.tickOffset >= 3)).toBe(true);
+      expect(plan.waypoints.slice(0, 3).map((w) => w.tickOffset)).toEqual([0, 3, 6]);
       expect(plan.switchCount).toBeLessThanOrEqual(2);
       expect(plan.juggleAttacks).toBeLessThanOrEqual(1);
       expect(plan.inputs).toBeLessThanOrEqual(20);
@@ -149,7 +326,7 @@ describe.skipIf(skipWithoutRealCache('pinned'))('full-room solver with Waves Max
     while (!result.done) result = search.next();
     const best = result.value.solutions[0]!;
     expect(best.fight).toMatchObject({ outcome: 'clear', kills: 4, offPrayer: 0, damage: 0 });
-    expect(best.waypoints.every((w) => w.tickOffset >= 3)).toBe(true);
+    expect(best.waypoints[0]?.tickOffset).toBe(0);
     expect(recordSolve(scenario, best, undefined, undefined, loader).frames.length).toBe(best.frames.length + 1);
   });
 
@@ -213,6 +390,7 @@ describe.skipIf(skipWithoutRealCache('pinned'))('full-room solver with Waves Max
     const longPlan = result.value.solutions.find((p) => p.fight?.policy.longWalk && p.fight.outcome === 'clear');
     expect(longPlan).toBeDefined();
     expect(longPlan!.fight!.offPrayer).toBe(0);
+    expect(longPlan!.clashCount).toBe(0);
     expect(longPlan!.fight!.damage).toBe(0);
     const hasLongStretch = longPlan!.frames.some((f, i) => {
       const m = f.moveNote?.match(/^Ctrl-click walk to \((\d+), (\d+)\)$/);
@@ -228,5 +406,105 @@ describe.skipIf(skipWithoutRealCache('pinned'))('full-room solver with Waves Max
       ),
     );
     expect(warbandAttacks).toEqual([]);
+  });
+
+  it('rotates SW and isolates the final 2-stack with Full L on Shockwave + Javelin + 2x Manticore', {
+    timeout: REAL_CACHE_TEST_TIMEOUT_MS,
+  }, () => {
+    const scenario: CustomScenarioConfig = {
+      version: 1,
+      arena: 'colosseum',
+      waveNumber: 11,
+      playerTile: [23, 42],
+      manticoreFirstStyle: 'random',
+      placements: [
+        { id: 'shock1', kind: 'shockwaveColossus', x: 27, y: 41 },
+        { id: 'jav1', kind: 'javelinColossus', x: 30, y: 41 },
+        { id: 'mant1', kind: 'manticore', x: 33, y: 41, manticoreMode: 'uncharged' },
+        { id: 'mant2', kind: 'manticore', x: 42, y: 41, manticoreMode: 'uncharged' },
+      ],
+    };
+    const search = searchColosseumRoom(scenario, loader);
+    let result = search.next();
+    while (!result.done) result = search.next();
+    const best = result.value.solutions[0]!;
+    const easy = result.value.easiest!;
+    expect(best.fight).toMatchObject({ outcome: 'clear', kills: 4, offPrayer: 0, damage: 0 });
+    expect(easy).not.toBe(best);
+    expect(easy.name).toContain('Rotate SW');
+    expect(easy.name).toContain('Full L');
+    expect(easy.fight).toMatchObject({ outcome: 'clear', kills: 4, offPrayer: 0, damage: 0 });
+    expect(easy.clashCount + easy.hazardCount).toBe(0);
+    expect(easy.switchCount).toBeLessThan(best.switchCount - 10);
+    expect(easy.inputs).toBeLessThan(best.inputs - 10);
+    const kills = easy.timeline.flatMap((f) => f.events.filter((e) => e.kind === 'kill').map((e) => e.npcLabel));
+    expect(kills).toEqual(['Manticore 2', 'Shockwave', 'Manticore 1', 'Javelin']);
+    expect(recordSolve(scenario, easy, undefined, undefined, loader).frames.at(-1)?.state.encounter).toMatchObject({
+      state: { run: { stage: 'intermission' } },
+    });
+  });
+
+  it('finds Full L isolation and post-artillery SE/SW 1-by-1 rotations when an out-of-range Manticore sits east of NE', {
+    timeout: REAL_CACHE_TEST_TIMEOUT_MS,
+  }, () => {
+    const base: CustomScenarioConfig = {
+      version: 1,
+      arena: 'colosseum',
+      waveNumber: 11,
+      playerTile: [23, 42],
+      manticoreFirstStyle: 'random',
+      placements: [
+        { id: 'shock1', kind: 'shockwaveColossus', x: 27, y: 41 },
+        { id: 'jav1', kind: 'javelinColossus', x: 30, y: 41 },
+        { id: 'mant1', kind: 'manticore', x: 42, y: 41, manticoreMode: 'uncharged' },
+      ],
+    };
+    const search = searchColosseumRoom(base, loader);
+    let result = search.next();
+    while (!result.done) result = search.next();
+    const { solutions, easiest } = result.value;
+    const best = solutions[0]!;
+    expect(solutions.every((p) => p.randomMovementTick === undefined)).toBe(true);
+    expect(best.fight).toMatchObject({ outcome: 'clear', kills: 3, offPrayer: 0, damage: 0 });
+    expect(easiest).toBeDefined();
+    expect(easiest!.name).toContain('Full L');
+    expect(easiest!.fight).toMatchObject({ outcome: 'clear', kills: 3, offPrayer: 0, damage: 0 });
+    expect(easiest!.clashCount + easiest!.hazardCount).toBe(0);
+    expect(easiest!.juggleAttacks).toBeLessThan(best.juggleAttacks);
+    expect(easiest!.tightInputs).toBeLessThan(best.tightInputs);
+
+    const rotateSE = solutions.find((p) => p.name === 'Full L · Rotate SE after spear');
+    const rotateSW = solutions.find((p) => p.name === 'Full L · Rotate SW after spear');
+    expect(rotateSE).toBeDefined();
+    expect(rotateSW).toBeDefined();
+    expect(rotateSE!.fight).toMatchObject({ outcome: 'clear', kills: 3, offPrayer: 0, damage: 0 });
+    expect(rotateSE!.clashCount + rotateSE!.hazardCount).toBe(0);
+    expect(rotateSE!.juggleAttacks).toBeLessThan(best.juggleAttacks);
+    const seKills = rotateSE!.timeline.flatMap((f) => f.events.filter((e) => e.kind === 'kill').map((e) => e.npcLabel));
+    const swKills = rotateSW!.timeline.flatMap((f) => f.events.filter((e) => e.kind === 'kill').map((e) => e.npcLabel));
+    expect(seKills).toEqual(['Shockwave', 'Manticore', 'Javelin']);
+    expect(swKills).toEqual(['Manticore', 'Shockwave', 'Javelin']);
+
+    for (const manticoreFirstStyle of ['random', 'ranged', 'magic'] as const) {
+      const styled: CustomScenarioConfig = { ...base, manticoreFirstStyle };
+      const policy = rotateSE!.fight!.policy;
+      const route = {
+        id: rotateSE!.id,
+        name: rotateSE!.name,
+        waypoints: [moveAt(0, [23, 43]), moveAt(2, [26, 40])],
+        fullL: rotateSE!.fullL,
+      };
+      const trial = simulateRoute(styled, route, FIGHT_LIMIT, 10, { loader, policy });
+      const plan = simulateRoute(styled, route, FIGHT_LIMIT, 10, {
+        loader,
+        policy,
+        prayers: trial.frames.map((f) => f.samplePrayer),
+      });
+      expect(plan.randomMovementTick).toBeUndefined();
+      expect(plan.fight).toMatchObject({ outcome: 'clear', kills: 3, offPrayer: 0, damage: 0 });
+      expect(recordSolve(styled, plan, undefined, undefined, loader).frames.at(-1)?.state.encounter).toMatchObject({
+        state: { run: { stage: 'intermission' } },
+      });
+    }
   });
 });
