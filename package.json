@@ -1,6 +1,6 @@
 {
   "name": "scimgg",
-  "version": "1.5.2",
+  "version": "1.6.0",
   "private": true,
   "description": "Standalone OSRS combat practice simulator",
   "license": "MIT",
@@ -31,7 +31,8 @@
     "check": "biome check --write .",
     "check:licenses": "tsx scripts/check-licenses.ts",
     "check:lockfile": "node scripts/check-lockfile.mjs",
-    "check:cache-runtime": "vitest run --config scripts/cache-runtime.vitest.config.ts"
+    "check:cache-runtime": "vitest run --config scripts/cache-runtime.vitest.config.ts",
+    "solver:cache": "tsx scripts/generate-solver-cache.mts"
   },
   "dependencies": {
     "@foxglove/wasm-bz2": "0.3.0",

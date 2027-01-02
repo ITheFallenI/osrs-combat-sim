@@ -952,7 +952,7 @@ describe('PluginsPanel Leviathan Additions', () => {
     const { container } = render(
       <PluginsPanel {...baseProps} encounterKind="leviathan" onLeviathanAdditionsChange={onChange} />,
     );
-    expect(outline(container).slice(0, 3)).toEqual(['# Leviathan', 'Leviathan Additions', '# General']);
+    expect(outline(container).slice(0, 3)).toEqual(['# Leviathan', 'Leviathan Additions', '# Combat & Timers']);
     const row = expandPluginRow(container, 'Leviathan Additions');
     const tornado = within(row).getByRole('combobox', { name: 'Tornado' }) as HTMLSelectElement;
     const pathfinder = within(row).getByRole('combobox', { name: 'Pathfinder area' }) as HTMLSelectElement;
@@ -981,7 +981,7 @@ describe('PluginsPanel Vardorvis Additions', () => {
     const { container } = render(
       <PluginsPanel {...baseProps} encounterKind="vardorvis" onVardorvisAdditionsChange={onChange} />,
     );
-    expect(outline(container).slice(0, 3)).toEqual(['# Vardorvis', 'Vardorvis Additions', '# General']);
+    expect(outline(container).slice(0, 3)).toEqual(['# Vardorvis', 'Vardorvis Additions', '# Combat & Timers']);
     const row = expandPluginRow(container, 'Vardorvis Additions');
     const style = within(row).getByRole('combobox', { name: 'Projectile style' }) as HTMLSelectElement;
 
@@ -1816,10 +1816,18 @@ describe('PluginsPanel Tick Counter offset', () => {
 });
 
 describe('PluginsPanel groups', () => {
+  const EXPECTED_GENERAL_GROUPS = [
+    '# Combat & Timers',
+    '# Prayer & HUD',
+    '# Tiles, LoS & Entities',
+    '# Controls & Camera',
+    '# Developer',
+  ];
+
   it('shows the enabled ToB Mistake Tracker only at Verzik', () => {
     const onToggle = vi.fn();
     const view = render(<PluginsPanel {...baseProps} encounterKind="verzik" onTobMistakesToggle={onToggle} />);
-    expect(outline(view.container).slice(0, 3)).toEqual(['# Verzik Vitur', 'ToB Mistake Tracker', '# General']);
+    expect(outline(view.container).slice(0, 3)).toEqual(['# Verzik Vitur', 'ToB Mistake Tracker', '# Combat & Timers']);
     const toggle = screen.getByRole('switch', { name: 'ToB Mistake Tracker' });
     expect(toggle.getAttribute('aria-checked')).toBe('true');
     fireEvent.click(toggle);
@@ -1831,7 +1839,7 @@ describe('PluginsPanel groups', () => {
   it('shows the enabled Annoyance Mute only at Xarpus', () => {
     const onToggle = vi.fn();
     const view = render(<PluginsPanel {...baseProps} encounterKind="xarpus" onAnnoyanceMuteToggle={onToggle} />);
-    expect(outline(view.container).slice(0, 3)).toEqual(['# Xarpus', 'Annoyance Mute', '# General']);
+    expect(outline(view.container).slice(0, 3)).toEqual(['# Xarpus', 'Annoyance Mute', '# Combat & Timers']);
     const toggle = screen.getByRole('switch', { name: 'Annoyance Mute' });
     expect(toggle.getAttribute('aria-checked')).toBe('true');
     fireEvent.click(toggle);
@@ -1842,7 +1850,7 @@ describe('PluginsPanel groups', () => {
 
   const setTimer = { enabled: false, onToggle: noop };
 
-  it('leads the Inferno with its plugins under its name, each saying where it acts, then the general list', () => {
+  it('leads the Inferno with its plugins under its name, each saying where it acts, then grouped general sections', () => {
     const { container } = render(<PluginsPanel {...baseProps} encounterKind="inferno" setTimer={setTimer} />);
     const items = outline(container);
     expect(items.slice(0, 5)).toEqual([
@@ -1850,9 +1858,9 @@ describe('PluginsPanel groups', () => {
       'Inferno Additions',
       'TzHaar HP Tracker',
       'Zuk Set Timer',
-      '# General',
+      '# Combat & Timers',
     ]);
-    expect(items.filter((item) => item.startsWith('# '))).toHaveLength(2);
+    expect(items.filter((item) => item.startsWith('# '))).toEqual(['# Inferno', ...EXPECTED_GENERAL_GROUPS]);
     expect(items).not.toContain('Colosseum Additions');
     expect(items.at(-1)).toBe('Debug Overlays');
 
@@ -1878,7 +1886,7 @@ describe('PluginsPanel groups', () => {
       'Colosseum Additions',
       'Sol Survivor',
       'TzHaar HP Tracker',
-      '# General',
+      '# Combat & Timers',
     ]);
     expect(Array.from(container.querySelectorAll('.plugin-scope'), (el) => el.textContent)).toEqual([
       'Colosseum',
@@ -1894,11 +1902,11 @@ describe('PluginsPanel groups', () => {
     'yama_p3',
     'yama_p3_bloodied',
     null,
-  ])('lists no encounter plugins and no group headings in %s', (encounterKind) => {
+  ])('lists no encounter plugins and groups general plugins by category in %s', (encounterKind) => {
     const { container } = render(<PluginsPanel {...baseProps} encounterKind={encounterKind} setTimer={setTimer} />);
     const items = outline(container);
-    expect(items[0]).toBe('Animation Smoothing');
-    expect(items.some((item) => item.startsWith('# '))).toBe(false);
+    expect(items.slice(0, 2)).toEqual(['# Combat & Timers', 'Attack Timer Metronome']);
+    expect(items.filter((item) => item.startsWith('# '))).toEqual(EXPECTED_GENERAL_GROUPS);
     for (const name of [
       'Colosseum Additions',
       'Inferno Additions',
@@ -1909,6 +1917,23 @@ describe('PluginsPanel groups', () => {
     ]) {
       expect(items).not.toContain(name);
     }
+  });
+
+  it('collapses and expands a category and auto-expands on settings reveal', () => {
+    const { container } = render(<PluginsPanel {...baseProps} />);
+    const toggle = within(container).getByRole('button', { name: /Combat & Timers/i });
+    const group = toggle.closest('.plugins-group') as HTMLElement;
+    const body = group.querySelector('.plugins-group-body') as HTMLElement;
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+    expect(body.hidden).toBe(false);
+
+    fireEvent.click(toggle);
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    expect(body.hidden).toBe(true);
+
+    act(() => revealSetting(pluginSearchId('tickCounter')));
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+    expect(body.hidden).toBe(false);
   });
 
   it('keeps a hidden plugin out of reach of search, which says where it is instead', () => {

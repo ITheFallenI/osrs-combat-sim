@@ -7,10 +7,19 @@ import {
   searchColosseumRoom,
   trySolverMove,
 } from '../../scenario/colosseumSolver';
+import {
+  buildColosseumSolverKey,
+  getMemoryCachedSolveReport,
+  hydrateCachedColosseumReport,
+  lookupPersistedColosseumSolve,
+  persistColosseumSolve,
+  setMemoryCachedSolveReport,
+} from '../../scenario/colosseumSolverCache';
 import type { CustomScenarioConfig } from '../../scenario/customScenario';
 import { OSRS_TICK_MS } from '../../types/simulation';
 
 interface SearchResult {
+  key: string;
   input: CustomScenarioConfig;
   loader?: ObjTypeLoader | null;
   warband: boolean;
@@ -40,8 +49,9 @@ export function useColosseumSolver(scenario: CustomScenarioConfig, enabled: bool
   const [playing, setPlaying] = useState(false);
   const [editing, setEditing] = useState(false);
 
+  const cacheKey = buildColosseumSolverKey(scenario, horizon, warband, range);
   const report =
-    result?.input === scenario &&
+    result?.key === cacheKey &&
     result.warband === warband &&
     result.loader === loader &&
     (result.report.fullWave ? fullWave : result.report.horizonTicks === horizon) &&
@@ -63,36 +73,80 @@ export function useColosseumSolver(scenario: CustomScenarioConfig, enabled: bool
     setEdits([]);
     setError('');
     setProgress(0);
+
+    const memoryHit = getMemoryCachedSolveReport(cacheKey);
+    if (memoryHit) {
+      setResult({ key: cacheKey, input: scenario, loader, warband, report: memoryHit });
+      return;
+    }
+
     setResult(null);
-    const search =
+    let cancelled = false;
+    let timer = 0;
+
+    const createLiveSearch = () =>
       fullWave && loader
         ? searchColosseumRoom(scenario, loader, warband, range)
         : searchColosseum(scenario, horizon, warband, range);
-    // No asynchronous boundary inside a candidate: a cancelled search always leaves the
-    // scene's own arena in place. Yield to input between small groups of simulations.
-    let timer: number;
-    let lastProgress = 0;
-    function runBatch() {
-      const end = performance.now() + 12;
-      try {
-        let step = search.next();
-        while (!step.done && performance.now() < end) step = search.next();
-        if (step.done) {
-          setResult({ input: scenario, loader, warband, report: step.value });
-        } else {
-          if (performance.now() - lastProgress > 150) {
-            setProgress(step.value);
-            lastProgress = performance.now();
+
+    function startGenerator(search: Generator<number, ColosseumSolveReport>, fromCache: boolean) {
+      let lastProgress = 0;
+      function runBatch() {
+        if (cancelled) return;
+        const end = performance.now() + 12;
+        try {
+          let step = search.next();
+          while (!step.done && performance.now() < end) step = search.next();
+          if (step.done) {
+            if (cancelled) return;
+            setMemoryCachedSolveReport(cacheKey, step.value);
+            if (!fromCache) void persistColosseumSolve(cacheKey, step.value);
+            setResult({ key: cacheKey, input: scenario, loader, warband, report: step.value });
+          } else {
+            if (performance.now() - lastProgress > 150) {
+              setProgress(step.value);
+              lastProgress = performance.now();
+            }
+            timer = window.setTimeout(runBatch, 0);
           }
-          timer = window.setTimeout(runBatch, 0);
+        } catch (err) {
+          if (!cancelled) setError(err instanceof Error ? err.message : 'Unable to simulate this setup.');
         }
-      } catch (err) {
-        setError(err instanceof Error ? err.message : 'Unable to simulate this setup.');
       }
+      timer = window.setTimeout(runBatch, 0);
     }
-    timer = window.setTimeout(runBatch, 0);
-    return () => window.clearTimeout(timer);
-  }, [enabled, scenario, horizon, warband, report, range, loader, fullWave]);
+
+    void lookupPersistedColosseumSolve(cacheKey).then((cached) => {
+      if (cancelled) return;
+      if (cached) {
+        const hydrator = hydrateCachedColosseumReport(scenario, cached, warband, range, loader);
+        const fallbackWrapper = (function* (): Generator<number, ColosseumSolveReport> {
+          let step = hydrator.next();
+          while (!step.done) {
+            yield step.value;
+            step = hydrator.next();
+          }
+          if (step.value) return step.value;
+          const live = createLiveSearch();
+          let liveStep = live.next();
+          while (!liveStep.done) {
+            yield liveStep.value;
+            liveStep = live.next();
+          }
+          void persistColosseumSolve(cacheKey, liveStep.value);
+          return liveStep.value;
+        })();
+        startGenerator(fallbackWrapper, true);
+      } else {
+        startGenerator(createLiveSearch(), false);
+      }
+    });
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [enabled, scenario, horizon, warband, report, range, loader, fullWave, cacheKey]);
 
   useEffect(() => {
     if (!playing || !plan) return;

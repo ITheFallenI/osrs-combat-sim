@@ -259,6 +259,7 @@ export function ColosseumSolverPanel({
               <div className="rl-solver-plans">
                 {[best, easy].map((choice, i) => {
                   const slot = i ? 'easy' : 'best';
+                  const sameAsBest = i === 1 && best === easy;
                   const firstKill =
                     choice.fight &&
                     choice.timeline
@@ -283,22 +284,29 @@ export function ColosseumSolverPanel({
                     >
                       <span className="rl-solver-plan-btn__head">
                         <span className="rl-solver-plan-btn__name">
-                          {i ? 'Least effort' : 'Best solve'} · {i && best === easy ? 'Same route' : choice.name}
+                          {i ? 'Least effort' : 'Best solve'} · {sameAsBest ? 'Same route' : choice.name}
                         </span>
                         <span className={`rl-solver-badge rl-solver-badge--${badge(choice)}`}>{outcome(choice)}</span>
                       </span>
                       <span className="rl-solver-plan-btn__summary">
-                        {choice.fight && (
+                        {sameAsBest ? (
+                          'Identical route — fewest switches & spaced clicks at this risk'
+                        ) : (
                           <>
-                            {choice.fight.kills} kills &middot; {firstKill && <>{firstKill.npcLabel} first &middot; </>}
-                            {choice.fight.offPrayer > 0 && <>{choice.fight.offPrayer} off-prayer &middot; </>}
-                            {choice.fight.damage} dmg &middot;{' '}
+                            {choice.fight && (
+                              <>
+                                {choice.fight.kills} kills &middot;{' '}
+                                {firstKill && <>{firstKill.npcLabel} first &middot; </>}
+                                {choice.fight.offPrayer > 0 && <>{choice.fight.offPrayer} off-prayer &middot; </>}
+                                {choice.fight.damage} dmg &middot;{' '}
+                              </>
+                            )}
+                            {choice.inputs} inputs &middot; {choice.waypoints.length} moves
+                            {!choice.fight && <> &middot; {choice.attackCount} attacks</>}
+                            <br />
+                            {choice.switchCount} prayer switches &middot; {choice.consecutiveSwitches} back-to-back
                           </>
                         )}
-                        {choice.inputs} inputs &middot; {choice.waypoints.length} moves
-                        {!choice.fight && <> &middot; {choice.attackCount} attacks</>}
-                        <br />
-                        {choice.switchCount} prayer switches &middot; {choice.consecutiveSwitches} back-to-back
                       </span>
                     </button>
                   );

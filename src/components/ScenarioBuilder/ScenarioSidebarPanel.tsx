@@ -38,6 +38,43 @@ export interface ScenarioSidebarPanelProps {
   };
 }
 
+interface CollapsibleSidebarCardProps {
+  readonly title: string;
+  readonly count?: number;
+  readonly defaultExpanded?: boolean;
+  readonly children: React.ReactNode;
+}
+
+const CollapsibleSidebarCard: React.FC<CollapsibleSidebarCardProps> = ({
+  title,
+  count,
+  defaultExpanded = true,
+  children,
+}) => {
+  const [expanded, setExpanded] = useState(defaultExpanded);
+  return (
+    <div className="rl-card">
+      <div className="rl-live-mods-head">
+        <button
+          type="button"
+          className="rl-live-mods-toggle"
+          onClick={() => setExpanded((open) => !open)}
+          aria-expanded={expanded}
+        >
+          <span className="rl-live-mods-caret">{expanded ? '▾' : '▸'}</span>
+          <span className="rl-card__title" style={{ margin: 0 }}>
+            {title}
+            {count !== undefined ? ` (${count})` : ''}
+          </span>
+        </button>
+      </div>
+      <div className="rl-card-collapsible-body" hidden={!expanded}>
+        {children}
+      </div>
+    </div>
+  );
+};
+
 export const ScenarioSidebarPanel: React.FC<ScenarioSidebarPanelProps> = ({
   scenario,
   activeCustomScenario,
@@ -67,6 +104,8 @@ export const ScenarioSidebarPanel: React.FC<ScenarioSidebarPanelProps> = ({
     onChangeScenario(createDefaultScenario(arena));
   };
 
+  const reinfCount = scenario.arena === 'colosseum' ? (scenario.reinforcements?.length ?? 0) : 0;
+
   return (
     <div className="rl-panel-wrap">
       <div className="rl-panel-header">
@@ -76,80 +115,82 @@ export const ScenarioSidebarPanel: React.FC<ScenarioSidebarPanelProps> = ({
 
       <div className="rl-panel-scroll">
         <div className="rl-card">
-          <div className="rl-card__title">Arena</div>
-          <div className="rl-btn-row">
-            <button
-              type="button"
-              className={`rl-btn rl-btn--sm${scenario.arena === 'colosseum' ? ' rl-btn--primary' : ''}`}
-              onClick={() => switchArena('colosseum')}
-            >
-              Colosseum
-            </button>
-            <button
-              type="button"
-              className={`rl-btn rl-btn--sm${scenario.arena === 'inferno' ? ' rl-btn--primary' : ''}`}
-              onClick={() => switchArena('inferno')}
-            >
-              Inferno
-            </button>
+          <div className="rl-arena-header-row">
+            <div className="rl-card__title" style={{ margin: 0 }}>
+              Arena
+            </div>
+            <div className="rl-arena-switch">
+              <button
+                type="button"
+                className={`rl-arena-switch__btn${scenario.arena === 'colosseum' ? ' rl-arena-switch__btn--active' : ''}`}
+                onClick={() => switchArena('colosseum')}
+              >
+                Colosseum
+              </button>
+              <button
+                type="button"
+                className={`rl-arena-switch__btn${scenario.arena === 'inferno' ? ' rl-arena-switch__btn--active' : ''}`}
+                onClick={() => switchArena('inferno')}
+              >
+                Inferno
+              </button>
+            </div>
           </div>
 
-          <p className="rl-card__muted">
-            Player: ({scenario.playerTile[0]}, {scenario.playerTile[1]}) ·{' '}
-            <strong style={{ color: '#e8e8e8' }}>{scenario.placements.length}</strong> mobs placed
-            {scenario.arena === 'colosseum' && scenario.reinforcements && scenario.reinforcements.length > 0 && (
-              <>
-                <br />
-                T+66 Reinforce: <strong style={{ color: '#d4a656' }}>{scenario.reinforcements.length}</strong>
-              </>
+          <div className="rl-sidebar-stat-strip">
+            <span className="rl-sidebar-stat-chip">
+              Player ({scenario.playerTile[0]}, {scenario.playerTile[1]})
+            </span>
+            <span className="rl-sidebar-stat-chip">
+              <strong>{scenario.placements.length}</strong> mobs
+            </span>
+            {reinfCount > 0 && (
+              <span className="rl-sidebar-stat-chip rl-sidebar-stat-chip--warn">+{reinfCount} T+66</span>
             )}
-          </p>
+          </div>
 
-          <button type="button" className="rl-btn rl-btn--primary rl-btn--full" onClick={onOpenModal}>
-            Open Placement Grid
-          </button>
-
-          {scenario.arena === 'colosseum' && onSolveWave && (
-            <button
-              type="button"
-              className="rl-btn rl-btn--full"
-              style={{ borderColor: '#00b8d4', color: '#64e8ff' }}
-              onClick={onSolveWave}
-              title="Compare routes for the current scenario"
-            >
-              Solve in 2D / 3D
+          <div className="rl-sidebar-cta-stack">
+            <button type="button" className="rl-btn rl-btn--primary rl-btn--full" onClick={onOpenModal}>
+              Open Placement Grid
             </button>
-          )}
 
-          <button
-            type="button"
-            className="rl-btn rl-btn--full"
-            style={{ borderColor: '#dc8a00', color: '#f0b84c' }}
-            onClick={() => onPlayScenario(scenario)}
-          >
-            ▶ Play{(scenario.countdownSeconds ?? 3) > 0 ? ' (3s Countdown)' : ''}
-          </button>
+            <div className="rl-btn-row">
+              {scenario.arena === 'colosseum' && onSolveWave && (
+                <button
+                  type="button"
+                  className="rl-btn rl-btn--solve"
+                  onClick={onSolveWave}
+                  title="Compare routes for the current scenario"
+                >
+                  Solve in 2D / 3D
+                </button>
+              )}
+              <button type="button" className="rl-btn rl-btn--play" onClick={() => onPlayScenario(scenario)}>
+                ▶ Play{(scenario.countdownSeconds ?? 3) > 0 ? ' (3s Countdown)' : ''}
+              </button>
+            </div>
 
-          <div className="rl-btn-row">
-            <button
-              type="button"
-              className="rl-btn rl-btn--sm"
-              onClick={() => onChangeScenario(generateRandomScenario(scenario.arena))}
-            >
-              Random Stack
-            </button>
-            {canLoadCurrentFight && (
-              <button type="button" className="rl-btn rl-btn--sm" onClick={onLoadCurrentFight}>
-                Copy Live
+            <div className="rl-btn-row">
+              <button
+                type="button"
+                className="rl-btn rl-btn--sm"
+                onClick={() => onChangeScenario(generateRandomScenario(scenario.arena))}
+              >
+                Random Stack
+              </button>
+              {canLoadCurrentFight && (
+                <button type="button" className="rl-btn rl-btn--sm" onClick={onLoadCurrentFight}>
+                  Copy Live
+                </button>
+              )}
+            </div>
+
+            {activeCustomScenario && (
+              <button type="button" className="rl-btn rl-btn--sm rl-btn--full" onClick={onExitCustomScenario}>
+                Return to Normal Waves
               </button>
             )}
           </div>
-
-          {activeCustomScenario && (
-            <button type="button" className="rl-btn rl-btn--sm rl-btn--full" onClick={onExitCustomScenario}>
-              Return to Normal Waves
-            </button>
-          )}
         </div>
 
         {/* Live Colosseum Modifiers (edits running fight in real time, or attaches to draft scenario) */}
@@ -185,8 +226,7 @@ export const ScenarioSidebarPanel: React.FC<ScenarioSidebarPanelProps> = ({
 
         {/* Curated Fortis Colosseum Hard-Spawn Presets */}
         {scenario.arena === 'colosseum' && (
-          <div className="rl-card">
-            <div className="rl-card__title">Colosseum Hard Spawns ({filteredPresets.length})</div>
+          <CollapsibleSidebarCard title="Colosseum Hard Spawns" count={filteredPresets.length}>
             <div className="rl-preset-filters">
               {COLOSSEUM_PRESET_CATEGORIES.map((cat) => (
                 <button
@@ -242,34 +282,20 @@ export const ScenarioSidebarPanel: React.FC<ScenarioSidebarPanelProps> = ({
                 </div>
               ))}
             </div>
-          </div>
+          </CollapsibleSidebarCard>
         )}
 
         {/* Quick mob summary */}
         {scenario.placements.length > 0 && (
-          <div className="rl-card">
-            <div className="rl-card__title">Current Placements</div>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
+          <CollapsibleSidebarCard title="Current Placements" count={scenario.placements.length}>
+            <div className="rl-sidebar-placement-list">
               {scenario.placements.map((p) => {
                 const entry = scenarioNpcCatalogEntry(p.kind, p.manticoreMode);
                 const delay = p.spawnDelayTicks ?? 0;
                 return (
-                  <div
-                    key={p.id}
-                    style={{
-                      display: 'flex',
-                      justifyContent: 'space-between',
-                      gap: 4,
-                      fontSize: 11,
-                      padding: '2px 5px',
-                      background: '#242424',
-                      borderLeft: `3px solid ${entry.color}`,
-                    }}
-                  >
-                    <span style={{ color: '#ddd', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                      {entry.label}
-                    </span>
-                    <span style={{ color: '#999', flexShrink: 0 }}>
+                  <div key={p.id} className="rl-sidebar-placement-row" style={{ borderLeftColor: entry.color }}>
+                    <span className="rl-sidebar-placement-row__name">{entry.label}</span>
+                    <span className="rl-sidebar-placement-row__meta">
                       {delay > 0 ? `+${delay}t · ` : ''}
                       {p.x},{p.y}
                     </span>
@@ -277,18 +303,17 @@ export const ScenarioSidebarPanel: React.FC<ScenarioSidebarPanelProps> = ({
                 );
               })}
             </div>
-          </div>
+          </CollapsibleSidebarCard>
         )}
 
         {/* Saved Scenarios */}
-        <div className="rl-card">
-          <div className="rl-card__title">Saved Scenarios ({savedScenarios.length})</div>
+        <CollapsibleSidebarCard title="Saved Scenarios" count={savedScenarios.length}>
           {savedScenarios.length === 0 ? (
             <p className="rl-card__muted">
               Open the Placement Grid to build a Colosseum or Inferno solve and save it here for 1-click drills.
             </p>
           ) : (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+            <div className="rl-sidebar-saved-list">
               {savedScenarios.map((entry) => (
                 <div key={entry.id} className="rl-encounter-row">
                   <div className="rl-encounter-row__meta">
@@ -336,7 +361,7 @@ export const ScenarioSidebarPanel: React.FC<ScenarioSidebarPanelProps> = ({
               ))}
             </div>
           )}
-        </div>
+        </CollapsibleSidebarCard>
       </div>
     </div>
   );

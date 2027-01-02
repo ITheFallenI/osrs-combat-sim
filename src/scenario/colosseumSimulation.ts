@@ -94,6 +94,8 @@ export interface SolverRoute {
 }
 
 export interface ColosseumSolvePlan extends SolverRoute {
+  /** Initial waypoints passed to simulateRoute before combat auto-movement expands `waypoints`. */
+  readonly openingWaypoints?: readonly SolverWaypoint[];
   /** First NPC movement draw, including attempts that rolled a blocked direction. */
   readonly randomMovementTick?: number;
   readonly verdict: 'safespotted' | 'clean_offtick' | 'clash';
@@ -589,6 +591,7 @@ export function simulateRoute(
       randomMovementTick: movement.firstDraw,
       ...(combat
         ? {
+            openingWaypoints: route.waypoints,
             waypoints: moves,
             fight: {
               policy: combat.policy,

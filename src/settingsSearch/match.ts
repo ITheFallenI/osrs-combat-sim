@@ -36,6 +36,8 @@ const TITLE_PREFIX_BONUS = 8;
 const WHOLE_WORD_PREFIX_FACTOR = 0.5;
 const ALL_IN_TITLE_BONUS = 3;
 const ONE_KEYWORD_BONUS = 3;
+/** On otherwise equal evidence (less than BROAD_ROW_BONUS), prefer an exact whole keyword over a sub-phrase. */
+const EXACT_KEYWORD_BONUS = 0.1;
 /** On otherwise equal evidence, prefer the plugin or section row over one of its controls. */
 const BROAD_ROW_BONUS = 0.25;
 /**
@@ -471,6 +473,9 @@ function scoreEntry(
   }
   if (tokens.length > 1 && [...keywordHits.values()].some((hits) => hits === tokens.length)) {
     score += ONE_KEYWORD_BONUS;
+  }
+  if (prepared.phrases.some((phrase) => phrase.field === 'keywords' && names(phrase))) {
+    score += EXACT_KEYWORD_BONUS;
   }
   if (prepared.entry.kind !== 'setting') score += BROAD_ROW_BONUS;
   const { layouts } = prepared.entry;

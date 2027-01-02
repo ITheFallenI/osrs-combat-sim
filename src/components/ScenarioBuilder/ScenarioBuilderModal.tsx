@@ -985,153 +985,162 @@ export const ScenarioBuilderModal: React.FC<ScenarioBuilderModalProps> = ({
           </div>
         )}
 
-        {/* Controls Strip */}
+        {/* Controls Strip: grouped editing tools above + compact wave rules band below */}
         <div className="rl-scenario-controls">
-          <button
-            type="button"
-            className="rl-btn rl-btn--sm"
-            disabled={undoStack.length === 0}
-            onClick={handleUndo}
-            title="Undo (Ctrl+Z)"
-          >
-            ↶ Undo
-          </button>
-          <button
-            type="button"
-            className="rl-btn rl-btn--sm"
-            disabled={redoStack.length === 0}
-            onClick={handleRedo}
-            title="Redo (Ctrl+Y)"
-          >
-            ↷ Redo
-          </button>
-
-          <span className="rl-scenario-controls__sep" aria-hidden="true" />
-
-          <button
-            type="button"
-            className={`rl-btn rl-btn--sm${showLos ? ' rl-btn--primary' : ''}`}
-            onClick={() => setShowLos((v) => !v)}
-          >
-            Toggle LoS
-          </button>
-          <button
-            type="button"
-            className="rl-btn rl-btn--sm"
-            onClick={() => {
-              setSelection(null);
-              setActivePresetId(null);
-              commitChange(generateRandomScenario(scenario.arena));
-            }}
-          >
-            Randomise Spawn
-          </button>
-          {scenario.arena === 'colosseum' && (
-            <>
+          <div className="rl-scenario-controls__row">
+            <div className="rl-controls-cluster">
               <button
                 type="button"
-                className={`rl-btn rl-btn--sm${sideTab === 'presets' ? ' rl-btn--primary' : ''}`}
-                onClick={() => setSideTab((tab) => (tab === 'presets' ? 'inspector' : 'presets'))}
-                title="Browse curated Fortis Colosseum hard-spawn presets (Double South, Wave 10-11, Pillar Stacks, Red Flag)"
+                className="rl-btn rl-btn--sm"
+                disabled={undoStack.length === 0}
+                onClick={handleUndo}
+                title="Undo (Ctrl+Z)"
               >
-                Presets ({COLOSSEUM_SPAWN_PRESETS.length})
+                ↶ Undo
               </button>
               <button
                 type="button"
-                className={`rl-btn rl-btn--sm${sideTab === 'solver' ? ' rl-btn--primary' : ''}`}
+                className="rl-btn rl-btn--sm"
+                disabled={redoStack.length === 0}
+                onClick={handleRedo}
+                title="Redo (Ctrl+Y)"
+              >
+                ↷ Redo
+              </button>
+            </div>
+
+            <div className="rl-controls-cluster">
+              <button
+                type="button"
+                className={`rl-btn rl-btn--sm${showLos ? ' rl-btn--primary' : ''}`}
+                onClick={() => setShowLos((v) => !v)}
+              >
+                Toggle LoS
+              </button>
+              <button
+                type="button"
+                className="rl-btn rl-btn--sm"
                 onClick={() => {
-                  setSideTab((tab) => (tab === 'solver' ? 'inspector' : 'solver'));
+                  setSelection(null);
+                  setActivePresetId(null);
+                  commitChange(generateRandomScenario(scenario.arena));
                 }}
-                title="Compare opening routes around all four pillars"
               >
-                {solving ? 'Edit placement' : 'Auto-Solve'}
+                Randomise Spawn
               </button>
-            </>
-          )}
-          {canLoadCurrentFight && (
-            <button type="button" className="rl-btn rl-btn--sm" onClick={onLoadCurrentFight}>
-              {solving ? 'Copy live positions' : 'Load Live Fight'}
-            </button>
-          )}
-          <button type="button" className="rl-btn rl-btn--sm" onClick={handleCopyCode}>
-            Copy Code
-          </button>
-          <button type="button" className="rl-btn rl-btn--sm" onClick={() => setImportOpen((o) => !o)}>
-            Import Code
-          </button>
+              {canLoadCurrentFight && (
+                <button type="button" className="rl-btn rl-btn--sm" onClick={onLoadCurrentFight}>
+                  {solving ? 'Copy live positions' : 'Load Live Fight'}
+                </button>
+              )}
+            </div>
 
-          <span className="rl-scenario-controls__sep" aria-hidden="true" />
-
-          <label className="rl-check-row">
-            <input
-              type="checkbox"
-              checked={countdownEnabled}
-              onChange={(e) => commitChange({ ...scenario, countdownSeconds: e.target.checked ? 3 : 0 })}
-            />
-            3s Countdown
-          </label>
-
-          {scenario.arena === 'colosseum' && (
-            <>
-              <label className="rl-check-row" title="Minotaurs path around pillars (Red Flag modifier)">
-                <input
-                  type="checkbox"
-                  checked={Boolean(scenario.redFlag)}
-                  onChange={(e) => commitChange({ ...scenario, redFlag: e.target.checked })}
-                />
-                Red Flag
-              </label>
-
-              <label
-                className="rl-check-row"
-                title="Auto starts a fresh wave at (23, 36). Elsewhere, placed NPCs are already active. Delayed spawns keep their timers."
-              >
-                NPCs
-                <select
-                  aria-label="Colosseum NPC start"
-                  className="rl-scenario-select"
-                  value={scenario.colosseumStart ?? 'auto'}
-                  onChange={(e) => {
-                    const { colosseumStart: _old, ...rest } = scenario;
-                    const mode = e.target.value;
-                    commitChange(mode === 'wave' || mode === 'active' ? { ...rest, colosseumStart: mode } : rest);
-                  }}
+            {scenario.arena === 'colosseum' && (
+              <div className="rl-controls-cluster">
+                <button
+                  type="button"
+                  className={`rl-btn rl-btn--sm${sideTab === 'presets' ? ' rl-btn--primary' : ''}`}
+                  onClick={() => setSideTab((tab) => (tab === 'presets' ? 'inspector' : 'presets'))}
+                  title="Browse curated Fortis Colosseum hard-spawn presets (Double South, Wave 10-11, Pillar Stacks, Red Flag)"
                 >
-                  <option value="auto">
-                    Auto ({defaultColosseumStart(scenario.playerTile) === 'wave' ? 'fresh wave' : 'active'})
-                  </option>
-                  <option value="active">Already active</option>
-                  <option value="wave">Fresh wave</option>
-                </select>
-              </label>
-
-              <label className="rl-check-row" title="Authentic T0+66 gate reinforcements">
-                <span style={{ color: '#a5a5a5' }}>T+66:</span>
-                <select
-                  aria-label="Colosseum T+66 reinforcements"
-                  className="rl-scenario-select"
-                  value={reinforcementKeyOf(scenario.reinforcements)}
-                  onChange={(e) => {
-                    const chosen = REINFORCEMENT_OPTIONS.find((opt) => opt.key === e.target.value);
-                    const { reinforcements: _old, ...rest } = scenario;
-                    commitChange(
-                      chosen && chosen.species.length > 0 ? { ...rest, reinforcements: chosen.species } : rest,
-                    );
+                  Presets ({COLOSSEUM_SPAWN_PRESETS.length})
+                </button>
+                <button
+                  type="button"
+                  className={`rl-btn rl-btn--sm${sideTab === 'solver' ? ' rl-btn--primary' : ''}`}
+                  onClick={() => {
+                    setSideTab((tab) => (tab === 'solver' ? 'inspector' : 'solver'));
                   }}
+                  title="Compare opening routes around all four pillars"
                 >
-                  {REINFORCEMENT_OPTIONS.map((opt) => (
-                    <option key={opt.key} value={opt.key}>
-                      {opt.label}
+                  {solving ? 'Edit placement' : 'Auto-Solve'}
+                </button>
+              </div>
+            )}
+
+            <div className="rl-controls-cluster">
+              <button type="button" className="rl-btn rl-btn--sm" onClick={handleCopyCode}>
+                Copy Code
+              </button>
+              <button type="button" className="rl-btn rl-btn--sm" onClick={() => setImportOpen((o) => !o)}>
+                Import Code
+              </button>
+            </div>
+          </div>
+
+          <div className="rl-scenario-controls__rules">
+            <span className="rl-controls-rules-label">Rules</span>
+            <label className="rl-check-row">
+              <input
+                type="checkbox"
+                checked={countdownEnabled}
+                onChange={(e) => commitChange({ ...scenario, countdownSeconds: e.target.checked ? 3 : 0 })}
+              />
+              3s Countdown
+            </label>
+
+            {scenario.arena === 'colosseum' && (
+              <>
+                <label className="rl-check-row" title="Minotaurs path around pillars (Red Flag modifier)">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(scenario.redFlag)}
+                    onChange={(e) => commitChange({ ...scenario, redFlag: e.target.checked })}
+                  />
+                  Red Flag
+                </label>
+
+                <label
+                  className="rl-check-row"
+                  title="Auto starts a fresh wave at (23, 36). Elsewhere, placed NPCs are already active. Delayed spawns keep their timers."
+                >
+                  <span className="rl-controls-field-label">NPCs</span>
+                  <select
+                    aria-label="Colosseum NPC start"
+                    className="rl-scenario-select"
+                    value={scenario.colosseumStart ?? 'auto'}
+                    onChange={(e) => {
+                      const { colosseumStart: _old, ...rest } = scenario;
+                      const mode = e.target.value;
+                      commitChange(mode === 'wave' || mode === 'active' ? { ...rest, colosseumStart: mode } : rest);
+                    }}
+                  >
+                    <option value="auto">
+                      Auto ({defaultColosseumStart(scenario.playerTile) === 'wave' ? 'fresh wave' : 'active'})
                     </option>
-                  ))}
-                </select>
-              </label>
-            </>
-          )}
+                    <option value="active">Already active</option>
+                    <option value="wave">Fresh wave</option>
+                  </select>
+                </label>
 
-          {scenario.arena === 'inferno' && (
-            <span style={{ color: '#9a9a9a' }}>Tip: Click pillars to toggle intact/down</span>
-          )}
+                <label className="rl-check-row" title="Authentic T0+66 gate reinforcements">
+                  <span className="rl-controls-field-label">T+66</span>
+                  <select
+                    aria-label="Colosseum T+66 reinforcements"
+                    className="rl-scenario-select"
+                    value={reinforcementKeyOf(scenario.reinforcements)}
+                    onChange={(e) => {
+                      const chosen = REINFORCEMENT_OPTIONS.find((opt) => opt.key === e.target.value);
+                      const { reinforcements: _old, ...rest } = scenario;
+                      commitChange(
+                        chosen && chosen.species.length > 0 ? { ...rest, reinforcements: chosen.species } : rest,
+                      );
+                    }}
+                  >
+                    {REINFORCEMENT_OPTIONS.map((opt) => (
+                      <option key={opt.key} value={opt.key}>
+                        {opt.label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </>
+            )}
+
+            {scenario.arena === 'inferno' && (
+              <span className="rl-controls-tip">Tip: Click pillars to toggle intact/down</span>
+            )}
+          </div>
         </div>
 
         {importOpen && (
@@ -1629,32 +1638,38 @@ export const ScenarioBuilderModal: React.FC<ScenarioBuilderModalProps> = ({
               <>
                 <div className="rl-card">
                   <div className="rl-card__title">Scenario Info</div>
-                  <p className="rl-card__muted">
-                    Player:{' '}
-                    <strong style={{ color: '#fff' }}>
-                      ({px}, {py})
-                    </strong>
-                    <br />
-                    Placed mobs: <strong style={{ color: '#fff' }}>{scenario.placements.length}</strong>
+                  <div className="rl-info-grid">
+                    <div className="rl-info-cell">
+                      <span>Player</span>
+                      <strong>
+                        ({px}, {py})
+                      </strong>
+                    </div>
+                    <div className="rl-info-cell">
+                      <span>Mobs</span>
+                      <strong>{scenario.placements.length}</strong>
+                    </div>
                     {showLos && (
-                      <>
-                        <br />
-                        In LoS of Player: <strong style={{ color: '#dc8a00' }}>{losCount}</strong>
-                      </>
+                      <div className="rl-info-cell">
+                        <span>In LoS</span>
+                        <strong style={{ color: losCount > 0 ? '#f0ad4e' : '#9ee09e' }}>{losCount}</strong>
+                      </div>
                     )}
                     {scenario.arena === 'colosseum' && (
-                      <>
-                        <br />
-                        Timing: <strong style={{ color: '#9ee09e' }}>Authentic T0 ticks</strong>
-                      </>
+                      <div className="rl-info-cell" title="Authentic T0 wave timing">
+                        <span>Timing</span>
+                        <strong style={{ color: '#9ee09e' }}>Authentic T0</strong>
+                      </div>
                     )}
                     {hoverTile && (
-                      <>
-                        <br />
-                        Cursor: ({hoverTile[0]}, {hoverTile[1]})
-                      </>
+                      <div className="rl-info-cell rl-info-cell--wide">
+                        <span>Cursor</span>
+                        <strong>
+                          ({hoverTile[0]}, {hoverTile[1]})
+                        </strong>
+                      </div>
                     )}
-                  </p>
+                  </div>
                 </div>
 
                 {/* Selected Actor Inspector (Nudge / Spawn Delay / Cycle Orbs / Duplicate / Remove) */}
@@ -1867,8 +1882,7 @@ export const ScenarioBuilderModal: React.FC<ScenarioBuilderModalProps> = ({
                             {p.kind === 'manticore' && (
                               <button
                                 type="button"
-                                className="rl-btn rl-btn--sm"
-                                style={{ padding: '2px 5px' }}
+                                className="rl-btn rl-btn--sm rl-placed-icon-btn"
                                 title="Cycle Manticore orb style"
                                 aria-label="Cycle Manticore orb style"
                                 onClick={() => cycleManticorePlacement(p.id)}
@@ -1878,8 +1892,7 @@ export const ScenarioBuilderModal: React.FC<ScenarioBuilderModalProps> = ({
                             )}
                             <button
                               type="button"
-                              className="rl-btn rl-btn--sm"
-                              style={{ padding: '2px 5px' }}
+                              className="rl-btn rl-btn--sm rl-placed-icon-btn"
                               onClick={() => removePlacement(p.id)}
                               aria-label={`Remove ${entry.label}`}
                             >
