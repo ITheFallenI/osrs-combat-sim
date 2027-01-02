@@ -140,9 +140,12 @@ export interface PartnerBootstrap {
 // Version 40: `alwaysHitOffPrayer` debug aid lets off-prayer NPC melee/ranged/magic attacks bypass
 // accuracy and deal at least 1 damage; with it off (the default), fights reproduce version 39 identically.
 // Version 39 plays back only.
+// Version 41: multi-tile diagonal steps use the outer cardinal-corner mask on leading-edge tips to
+// match WorldArea.canTravelInDirection (`npcMovementCollision.ts`), instead of blocking on exterior
+// walls bordering an adjacent alcove; version 40 plays back only.
 // Simulated partners (`partners`, `partnerVersion`) came without a bump: a solo run has neither field and
 // re-simulates as before, and no recording had partners to be misread.
-export const ENGINE_RUN_BOOTSTRAP_VERSION = 40;
+export const ENGINE_RUN_BOOTSTRAP_VERSION = 41;
 
 export interface EngineRunConfig {
   completionOwnership: EncounterCompletionOwnership;

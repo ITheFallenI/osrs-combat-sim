@@ -12,7 +12,9 @@ interface EdgeMasks {
 interface DiagonalMasks {
   readonly corner: number;
   readonly horizontalStrip: number;
+  readonly horizontalEnd: number;
   readonly verticalStrip: number;
+  readonly verticalEnd: number;
   readonly xIntermediate: number;
   readonly yIntermediate: number;
 }
@@ -54,10 +56,15 @@ const NORTH_MASKS = {
   end: CollisionFlag.BLOCK_NORTH_EAST,
 } as const satisfies EdgeMasks;
 
+// Strip interior masks check walls on both sides of the moving edge; the far tip checks only
+// the outer cardinal-corner mask (RuneLite WorldArea.canTravelInDirection at ced4c4aba), so an
+// exterior wall bordering an adjacent alcove does not block a multi-tile diagonal step past it.
 const SOUTH_WEST_DIAGONAL_MASKS = {
   corner: CollisionFlag.BLOCK_SOUTH_WEST,
   horizontalStrip: CollisionFlag.BLOCK_NORTH_EAST_AND_WEST,
+  horizontalEnd: CollisionFlag.BLOCK_SOUTH_EAST,
   verticalStrip: CollisionFlag.BLOCK_NORTH_AND_SOUTH_EAST,
+  verticalEnd: CollisionFlag.BLOCK_NORTH_WEST,
   xIntermediate: CollisionFlag.BLOCK_WEST,
   yIntermediate: CollisionFlag.BLOCK_SOUTH,
 } as const satisfies DiagonalMasks;
@@ -65,7 +72,9 @@ const SOUTH_WEST_DIAGONAL_MASKS = {
 const NORTH_WEST_DIAGONAL_MASKS = {
   corner: CollisionFlag.BLOCK_NORTH_WEST,
   horizontalStrip: CollisionFlag.BLOCK_SOUTH_EAST_AND_WEST,
+  horizontalEnd: CollisionFlag.BLOCK_NORTH_EAST,
   verticalStrip: CollisionFlag.BLOCK_NORTH_AND_SOUTH_EAST,
+  verticalEnd: CollisionFlag.BLOCK_SOUTH_WEST,
   xIntermediate: CollisionFlag.BLOCK_WEST,
   yIntermediate: CollisionFlag.BLOCK_NORTH,
 } as const satisfies DiagonalMasks;
@@ -73,7 +82,9 @@ const NORTH_WEST_DIAGONAL_MASKS = {
 const SOUTH_EAST_DIAGONAL_MASKS = {
   corner: CollisionFlag.BLOCK_SOUTH_EAST,
   horizontalStrip: CollisionFlag.BLOCK_NORTH_EAST_AND_WEST,
+  horizontalEnd: CollisionFlag.BLOCK_SOUTH_WEST,
   verticalStrip: CollisionFlag.BLOCK_NORTH_AND_SOUTH_WEST,
+  verticalEnd: CollisionFlag.BLOCK_NORTH_EAST,
   xIntermediate: CollisionFlag.BLOCK_EAST,
   yIntermediate: CollisionFlag.BLOCK_SOUTH,
 } as const satisfies DiagonalMasks;
@@ -81,7 +92,9 @@ const SOUTH_EAST_DIAGONAL_MASKS = {
 const NORTH_EAST_DIAGONAL_MASKS = {
   corner: CollisionFlag.BLOCK_NORTH_EAST,
   horizontalStrip: CollisionFlag.BLOCK_SOUTH_EAST_AND_WEST,
+  horizontalEnd: CollisionFlag.BLOCK_NORTH_WEST,
   verticalStrip: CollisionFlag.BLOCK_NORTH_AND_SOUTH_WEST,
+  verticalEnd: CollisionFlag.BLOCK_SOUTH_EAST,
   xIntermediate: CollisionFlag.BLOCK_EAST,
   yIntermediate: CollisionFlag.BLOCK_NORTH,
 } as const satisfies DiagonalMasks;
@@ -163,11 +176,13 @@ function canEnterDiagonal(currentSW: Coordinate, footprint: StepFootprint, delta
   // OSRS actor footprints are square. Applying each strip over its own axis is a simulator-only rectangular extension.
   for (let offset = 1; offset < width; offset++) {
     const x = cornerX - deltaX * offset;
-    if (!canEnter(x, cornerY, masks.horizontalStrip)) return false;
+    const mask = offset === width - 1 ? masks.horizontalEnd : masks.horizontalStrip;
+    if (!canEnter(x, cornerY, mask)) return false;
   }
   for (let offset = 1; offset < height; offset++) {
     const y = cornerY - deltaY * offset;
-    if (!canEnter(cornerX, y, masks.verticalStrip)) return false;
+    const mask = offset === height - 1 ? masks.verticalEnd : masks.verticalStrip;
+    if (!canEnter(cornerX, y, mask)) return false;
   }
 
   return true;

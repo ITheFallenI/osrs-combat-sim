@@ -28,6 +28,12 @@ const DIAGONAL_CASES = [
     ],
     outerCorner2x2: [9, 9],
     strips3x3: [
+      { tile: [10, 9], blocker: CollisionFlag.WALL_EAST },
+      { tile: [9, 10], blocker: CollisionFlag.WALL_NORTH },
+      { tile: [11, 9], blocker: CollisionFlag.WALL_WEST },
+      { tile: [9, 11], blocker: CollisionFlag.WALL_SOUTH },
+    ],
+    stripTipsAllowed3x3: [
       { tile: [11, 9], blocker: CollisionFlag.WALL_EAST },
       { tile: [9, 11], blocker: CollisionFlag.WALL_NORTH },
     ],
@@ -42,6 +48,12 @@ const DIAGONAL_CASES = [
     ],
     outerCorner2x2: [9, 12],
     strips3x3: [
+      { tile: [10, 13], blocker: CollisionFlag.WALL_EAST },
+      { tile: [9, 12], blocker: CollisionFlag.WALL_SOUTH_EAST },
+      { tile: [11, 13], blocker: CollisionFlag.WALL_WEST },
+      { tile: [9, 11], blocker: CollisionFlag.WALL_NORTH },
+    ],
+    stripTipsAllowed3x3: [
       { tile: [11, 13], blocker: CollisionFlag.WALL_EAST },
       { tile: [9, 11], blocker: CollisionFlag.WALL_SOUTH_EAST },
     ],
@@ -56,6 +68,12 @@ const DIAGONAL_CASES = [
     ],
     outerCorner2x2: [12, 9],
     strips3x3: [
+      { tile: [12, 9], blocker: CollisionFlag.WALL_WEST },
+      { tile: [13, 10], blocker: CollisionFlag.WALL_NORTH },
+      { tile: [11, 9], blocker: CollisionFlag.WALL_EAST },
+      { tile: [13, 11], blocker: CollisionFlag.WALL_SOUTH },
+    ],
+    stripTipsAllowed3x3: [
       { tile: [11, 9], blocker: CollisionFlag.WALL_WEST },
       { tile: [13, 11], blocker: CollisionFlag.WALL_NORTH },
     ],
@@ -70,6 +88,12 @@ const DIAGONAL_CASES = [
     ],
     outerCorner2x2: [12, 12],
     strips3x3: [
+      { tile: [12, 13], blocker: CollisionFlag.WALL_WEST },
+      { tile: [13, 12], blocker: CollisionFlag.WALL_SOUTH },
+      { tile: [11, 13], blocker: CollisionFlag.WALL_EAST },
+      { tile: [13, 11], blocker: CollisionFlag.WALL_NORTH },
+    ],
+    stripTipsAllowed3x3: [
       { tile: [11, 13], blocker: CollisionFlag.WALL_WEST },
       { tile: [13, 11], blocker: CollisionFlag.WALL_SOUTH },
     ],
@@ -138,8 +162,32 @@ describe('canNpcTakeStep', () => {
           ).toBe(false);
         });
       }
+
+      for (const [index, tip] of diagonal.stripTipsAllowed3x3.entries()) {
+        it(`ignores exterior wall ${index + 1} on 3x3 outer strip tip`, () => {
+          installCollision(new Map([[tip.tile.join(','), tip.blocker]]));
+
+          expect(
+            canNpcTakeStep([10, 10], [diagonal.candidate[0], diagonal.candidate[1]], { width: 3, height: 3 }),
+          ).toBe(true);
+        });
+      }
     });
   }
+
+  it('allows a 2x2 NW step into the Colosseum north alcove past the dais corner wall on (30,51)', () => {
+    installCollision(
+      new Map([
+        ['28,51', CollisionFlag.FLOOR | CollisionFlag.OBJECT],
+        ['31,51', CollisionFlag.FLOOR | CollisionFlag.OBJECT | CollisionFlag.WALL_SOUTH | CollisionFlag.WALL_WEST],
+        ['31,50', CollisionFlag.WALL_NORTH],
+        ['30,51', CollisionFlag.WALL_EAST],
+      ]),
+    );
+
+    expect(canNpcTakeStep([30, 49], [29, 50], { width: 2, height: 2 })).toBe(true);
+    expect(canNpcTakeStep([29, 50], [28, 50], { width: 2, height: 2 })).toBe(false);
+  });
 
   it('preserves the cardinal-only API contract', () => {
     installCollision(new Map());

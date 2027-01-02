@@ -2,10 +2,19 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { isEncounterVisualEvent } from '../../../core/events/encounterVisual';
 import { TickEvents } from '../../../core/events/TickEvents';
 import type { NpcDefinitionContext } from '../../../core/npcs';
+import { colosseumWaveArenaPlaceholder } from '../../../encounters/colosseum/waves/arena';
+import { CollisionFlag } from '../../../rs/collision/CollisionFlag';
 import { type Coordinate, PrayerType } from '../../../types/simulation';
 import type { ColosseumRelentlessRank } from '../constants';
 import { createJaguarWarrior, JAGUAR_WARRIOR_ATTACK_SPEED_TICKS, jaguarWarriorDefinition } from '../jaguarWarrior';
-import { attackStarts, clearArena, playerHits, scriptedRandom, startWaveNpcEngine } from './jaguarShamanTestEngine';
+import {
+  attackStarts,
+  clearArena,
+  colosseumPillarCollision,
+  playerHits,
+  scriptedRandom,
+  startWaveNpcEngine,
+} from './jaguarShamanTestEngine';
 
 const SPAWN_TICK = 10;
 const registration = jaguarWarriorDefinition.register(undefined);
@@ -148,5 +157,41 @@ describe('jaguar warrior', () => {
     expect(attacks.map((attack) => [attack.rolledDamage, attack.accuracySucceeded])).toEqual(
       Array(3).fill([maxHit, rank === 3]),
     );
+  });
+
+  it.each([
+    { playerTile: [26, 50] as Coordinate, spawn: [31, 48] as Coordinate },
+    { playerTile: [26, 50] as Coordinate, spawn: [32, 48] as Coordinate },
+    { playerTile: [26, 50] as Coordinate, spawn: [33, 48] as Coordinate },
+    { playerTile: [25, 50] as Coordinate, spawn: [32, 48] as Coordinate },
+  ])('traps north-gate spawn $spawn at (29, 50) from $playerTile past the dais corner wall', ({
+    playerTile,
+    spawn,
+  }) => {
+    const base = colosseumWaveArenaPlaceholder();
+    const collision = colosseumPillarCollision();
+    for (let x = 0; x < 64; x++) {
+      for (let y = 0; y < 64; y++) {
+        if (!base.walkableTiles?.has(`${x},${y}`)) collision.flag(x, y, CollisionFlag.FLOOR);
+      }
+    }
+    collision.flag(31, 51, CollisionFlag.OBJECT | CollisionFlag.WALL_SOUTH | CollisionFlag.WALL_WEST);
+    collision.flag(31, 50, CollisionFlag.WALL_NORTH);
+    collision.flag(30, 51, CollisionFlag.WALL_EAST);
+
+    const jaguar = createJaguarWarrior({ id: 'jaguar', position: spawn, spawnTick: 0 });
+    const { step } = startWaveNpcEngine([jaguar], {
+      playerStart: playerTile,
+      arena: { ...base, collisionMap: collision },
+    });
+
+    const swings: number[] = [];
+    for (let tick = 1; tick <= 15; tick++) {
+      const events = step(playerTile);
+      if (attackStarts(events, jaguar.id).length > 0) swings.push(tick);
+    }
+
+    expect(jaguar.position).toEqual([29, 50]);
+    expect(swings).toEqual([]);
   });
 });

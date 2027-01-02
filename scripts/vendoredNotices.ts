@@ -282,6 +282,7 @@ ${BSD_2_CLAUSE_BODY}`,
     license: 'BSD-2-Clause',
     applies: [
       'src/core/combat/distance.ts — ported from WorldArea.hasLineOfSight, with CollisionDataFlag.java',
+      'src/core/npcMovementCollision.ts — multi-tile diagonal outer strip-end masks matching WorldArea.canTravelInDirection',
       'src/rs/collision/CollisionFlag.ts — the CollisionDataFlag.java line-of-sight flags',
     ],
     text: runeliteFileNotice('Copyright (c) 2018, Woox <https://github.com/wooxsolo>'),
