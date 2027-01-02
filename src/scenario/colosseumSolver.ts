@@ -1208,6 +1208,13 @@ export function* searchColosseumRoom(
     const policy: FightPolicy = { walk: false, seerFirst: false, focus: 'threat', lightSwitches: true, paced: true };
     tryFight('paced', `${route.name} / Spaced clicks`, policy);
     yield ++tested;
+    tryFight('light_shock', `${route.name} / Focus Shockwave / Light switches`, {
+      walk: false,
+      seerFirst: false,
+      focus: 'shockwave',
+      lightSwitches: true,
+    });
+    yield ++tested;
     const opening = opener?.solutions.find((p) => p.id === route.id);
     if (!opening) continue;
     const afterSpear = new Map<string, ColosseumSolvePlan>();
@@ -1244,8 +1251,16 @@ export function* searchColosseumRoom(
   const alternateSwitches: ColosseumSolvePlan[] = [];
   // An earlier bow shot can finish the rear Javelin before another cast.
   // Compare that option even when the full gear swap ranked outside the top few.
-  const trap = !warband && fights.find((p) => p.fullL && !p.fight!.policy.paced && p.fight!.policy.focus === 'threat');
+  const trap = !warband && fights.find((p) => p.fullL && !p.fight!.policy.paced);
   if (trap && !refineSeeds.has(trap)) alternateSwitches.push(trap);
+  // Ensure every distinct non-paced Full L focus option (e.g. Shockwave-first / Nearest) gets a
+  // light-switch pass when Priority fails on a reinforcement step.
+  if (!warband) {
+    const trapByFocus = fights.find((p) => p.fullL && !p.fight!.policy.paced && p.fight!.policy.focus === 'shockwave');
+    if (trapByFocus && !refineSeeds.has(trapByFocus) && !alternateSwitches.includes(trapByFocus)) {
+      alternateSwitches.push(trapByFocus);
+    }
+  }
   // A path that only works for one orb order may become safe with a longer
   // walk or a different kill time. Keep one such candidate for repair.
   if (warband && !protectedClear(fights[0]!)) {
@@ -1444,36 +1459,44 @@ export function* searchColosseumRoom(
   }
   fights.sort(bestFirst);
 
-  // Stage C (Easy-stack polish): if the easiest clean solve still spends many ticks
-  // juggling mixed styles after a post-kill cover moment, try splicing a Stage-2
-  // destack/isolation so Least effort finds chill 1v1 cleanups too.
+  // Stage C (Easy-stack polish): if the easiest clean solve (or the cleanest Full L
+  // trap route) still spends many ticks juggling mixed styles after a post-kill cover
+  // moment, try splicing a Stage-2 destack/isolation so Least effort finds chill 1v1 cleanups too.
   const easiestSeed = fights.reduce((a, b) => (easiestFirst(a, b) <= 0 ? a : b));
-  const easyOrigin = origins.get(easiestSeed.id);
-  if (easyOrigin && easiestSeed.fight!.outcome === 'clear' && easiestSeed.juggleAttacks >= 12) {
-    const phaseTick = findPostKillCoverTick(easiestSeed, openingEnd(easyOrigin));
-    if (phaseTick !== null) {
-      const solvedPhases = searchMidFightStack(scenario, easiestSeed, phaseTick, range);
-      for (const phase of solvedPhases) {
-        const policy: FightPolicy = {
-          ...easiestSeed.fight!.policy,
-          phases: [...(easiestSeed.fight!.policy.phases ?? []), phase.phase],
-        };
-        const candidate = runFight(
-          scenario,
-          { ...easyOrigin, id: `easy_stage_${tested}`, name: `${easiestSeed.name} / ${phase.label} T+${phaseTick}` },
-          loader,
-          policy,
-          range,
-        );
-        if (candidate) {
-          fights.push(candidate);
-          origins.set(candidate.id, easyOrigin);
-        }
-        yield ++tested;
+  const bestFullLSeed = !warband
+    ? fights.filter((p) => p.fullL && p.fight!.outcome === 'clear' && protectedClear(p)).sort(easiestFirst)[0]
+    : undefined;
+  const stageCSeeds = new Set<ColosseumSolvePlan>([easiestSeed, ...(bestFullLSeed ? [bestFullLSeed] : [])]);
+  let ranStageC = false;
+  for (const seed of stageCSeeds) {
+    const seedOrigin = origins.get(seed.id);
+    if (!seedOrigin || seed.fight!.outcome !== 'clear' || seed.juggleAttacks < (seed.fullL ? 4 : 12)) continue;
+    const phaseTick =
+      findPostKillCoverTick(seed, openingEnd(seedOrigin)) ??
+      (seed.fullL ? findFirstMultiKillTransitionTick(seed, openingEnd(seedOrigin)) : null);
+    if (phaseTick === null) continue;
+    const solvedPhases = searchMidFightStack(scenario, seed, phaseTick, range);
+    for (const phase of solvedPhases) {
+      const policy: FightPolicy = {
+        ...seed.fight!.policy,
+        phases: [...(seed.fight!.policy.phases ?? []), phase.phase],
+      };
+      const candidate = runFight(
+        scenario,
+        { ...seedOrigin, id: `easy_stage_${tested}`, name: `${seed.name} / ${phase.label} T+${phaseTick}` },
+        loader,
+        policy,
+        range,
+      );
+      if (candidate) {
+        fights.push(candidate);
+        origins.set(candidate.id, seedOrigin);
+        ranStageC = true;
       }
-      fights.sort(bestFirst);
+      yield ++tested;
     }
   }
+  if (ranStageC) fights.sort(bestFirst);
 
   const easiest = fights.reduce((a, b) => (easiestFirst(a, b) <= 0 ? a : b));
   const best = fights[0]!;
@@ -1544,6 +1567,18 @@ function findPostKillCoverTick(plan: ColosseumSolvePlan, floorTick: number): num
       const f = plan.frames[k];
       if (!f || f.npcs.length < 2) break;
       if (hiddenStack(f)) return k + 1;
+    }
+  }
+  return null;
+}
+
+function findFirstMultiKillTransitionTick(plan: ColosseumSolvePlan, floorTick: number): number | null {
+  for (let t = floorTick + 1; t < plan.frames.length - 10; t++) {
+    if (!plan.frames[t]?.events.some((e) => e.kind === 'kill')) continue;
+    for (let k = t; k <= Math.min(t + 3, plan.frames.length - 5); k++) {
+      const f = plan.frames[k];
+      if (!f || f.npcs.length < 2) break;
+      if (f.hazards.length === 0) return k + 1;
     }
   }
   return null;

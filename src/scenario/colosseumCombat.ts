@@ -339,6 +339,7 @@ export class WaveFighter {
   private lastAttack = -10;
   private dragging = 0;
   private healer?: string;
+  private lastTargetId?: string;
   private readonly shadows = new Map<string, number>();
   private readonly inFlightKill = new Map<string, number>();
   constructor(
@@ -464,24 +465,96 @@ export class WaveFighter {
     if (point && (!members.length || !this.policy.walk || point.tile[0] !== from[0] || point.tile[1] !== from[1]))
       return go(point.tile);
     if (this.destination && distance(from, this.destination) === 0) this.destination = null;
+    const styleOf = (kind: ColosseumScenarioNpcKind): 'magic' | 'range' | 'melee' => {
+      const r = warband(kind);
+      return (
+        r?.weakness ??
+        (this.range === 1 ? 'melee' : kind === 'serpentShaman' || kind === 'jaguarWarrior' ? 'magic' : 'range')
+      );
+    };
+    const equipForStyle = (style: 'magic' | 'range' | 'melee', budget: number): boolean => {
+      const weapon = weapons[style];
+      if (engine.playerEquipment.weapon !== weapon.id) {
+        if (clicks >= budget) return false;
+        const inventoryIndex = engine.inventory.findIndex((item) => item?.id === weapon.id);
+        if (inventoryIndex < 0) throw new Error(`Missing ${weapon.name} in Waves Max.`);
+        input({
+          kind: 'action',
+          action: { type: 'equipFromInventory', slot: 'weapon', itemId: weapon.id, inventoryIndex },
+        });
+        notes.push(`Equip ${weapon.name}`);
+      }
+      const kit =
+        style === 'melee'
+          ? ([
+              ['amulet', 29804, 'Rancour'],
+              ['ring', 28307, 'Ultor'],
+              ['cape', 21295, 'Infernal cape'],
+              ['hands', 22981, 'Ferocious gloves'],
+            ] as const)
+          : style === 'range'
+            ? ([
+                ['amulet', 33639, 'Rupture'],
+                ['ring', 28310, 'Venator ring'],
+                ['cape', 28955, 'Quiver'],
+                ['hands', 26235, 'Vambraces'],
+              ] as const)
+            : ([
+                ['amulet', 12002, 'Occult'],
+                ['hands', 31106, 'Confliction gauntlets'],
+              ] as const);
+      for (const [slot, itemId, label] of kit) {
+        // Also test a lower-input option. Its damage rolls, extra swings and
+        // incoming attacks still have to beat the complete gear switch.
+        if (this.policy.lightSwitches && slot !== 'amulet') continue;
+        if (engine.playerEquipment[slot] === itemId) continue;
+        if (clicks >= budget) return false;
+        const inventoryIndex = engine.inventory.findIndex((item) => item?.id === itemId);
+        if (inventoryIndex < 0) throw new Error(`Missing ${label} in Waves Max.`);
+        input({ kind: 'action', action: { type: 'equipFromInventory', slot, itemId, inventoryIndex } });
+        notes.push(label);
+      }
+      if (clicks >= budget) return false;
+      if (!engine.boostPrayers.includes(weapon.prayer)) {
+        input({ kind: 'action', action: { type: 'offensivePrayer', prayer: weapon.prayer } });
+        notes.push(weapon.prayer);
+      }
+      return true;
+    };
+
+    let prepFullLOpening = false;
     if (this.opening) {
       const lastOpeningTick = this.route.waypoints.at(-1)?.tickOffset ?? 0;
       // On warband waves, start fighting and kiting as soon as the initial pillar run
       // finishes instead of freezing for a late rotation while Fremenniks swarm you.
       const holdForWaypoints =
         members.length && !this.route.pull ? tick < Math.min(lastOpeningTick, 4) : tick < lastOpeningTick;
-      if (holdForWaypoints || this.destination || tick <= (this.route.pull?.alignedAt ?? -1)) return result();
-      const wait = this.route.waitForTarget;
-      if (
-        wait &&
-        tick < wait.until &&
-        !members.length &&
-        !this.shadows.size &&
-        enemies.some((n) => n.id === wait.actorId && !reaches(from, n, this.range))
-      )
-        return result();
-      this.opening = false;
-      if (this.policy.paced) this.nextInputTick = Math.max(this.nextInputTick, tick + 1);
+      if (holdForWaypoints || this.destination || tick <= (this.route.pull?.alignedAt ?? -1)) {
+        if (!(!this.policy.paced && !members.length && this.fullL)) return result();
+        prepFullLOpening = true;
+      } else {
+        const wait = this.route.waitForTarget;
+        if (
+          wait &&
+          tick < wait.until &&
+          !members.length &&
+          !this.shadows.size &&
+          enemies.some((n) => n.id === wait.actorId && !reaches(from, n, this.range))
+        )
+          return result();
+        this.opening = false;
+        if (this.policy.paced) this.nextInputTick = Math.max(this.nextInputTick, tick + 1);
+      }
+    }
+    if (prepFullLOpening && this.fullL) {
+      if (tick >= this.nextInputTick) {
+        const cornerPool = enemies.filter((n) => reaches(this.fullL!.corner, n, this.range));
+        const cornerTarget =
+          (this.policy.focus === 'shockwave' ? cornerPool.find((n) => n.kindId === 'shockwaveColossus') : undefined) ??
+          cornerPool[0];
+        if (cornerTarget) equipForStyle(styleOf(cornerTarget.kindId), 2);
+      }
+      return result();
     }
     const danger = state.encounter.kind === 'sol_heredit' ? state.encounter.state : null;
     const blocked = (tile: SolverTile): boolean =>
@@ -546,6 +619,9 @@ export class WaveFighter {
     // Scheduled movement and hazard dodges above always take priority.
     if (!enemies.length || tick < this.nextInputTick) return result();
     const current = enemies.find((n) => n.id === state.attackTarget);
+    if (this.fullL && !members.length && current && current.kindId !== 'fremennikArcher') {
+      this.lastTargetId = current.id;
+    }
     const activeMembers = members.filter((n) => !this.isDoomed(n.id, tick));
     const imminentWarband = members.length > 0 && this.policy.walk && warbandThreatensNextTick(tick, from, members);
     const nearbyWarband = activeMembers.some((n) => distance(from, n.position) <= 4);
@@ -595,7 +671,9 @@ export class WaveFighter {
     // mage once it is in range, without chasing it through cover.
     const shockwave =
       this.policy.focus === 'shockwave' ? pool.find((n) => n.kindId === 'shockwaveColossus') : undefined;
-    const preferred = current && pool.includes(current) ? current : undefined;
+    const preferred =
+      (current && pool.includes(current) ? current : undefined) ??
+      (this.fullL && this.lastTargetId ? pool.find((n) => n.id === this.lastTargetId && n.hp < n.maxHp) : undefined);
     const target =
       shockwave ??
       preferred ??
@@ -605,66 +683,15 @@ export class WaveFighter {
       if (step) return go(step);
     }
     const role = warband(target.kindId);
-    const style =
-      role?.weakness ??
-      (this.range === 1
-        ? 'melee'
-        : target.kindId === 'serpentShaman' || target.kindId === 'jaguarWarrior'
-          ? 'magic'
-          : 'range');
+    const style = styleOf(target.kindId);
     if (target === current && engine.isAttackInteractionActive()) {
       if (++this.dragging < 10) return result();
       this.dragging = 0;
       const step = reveal(from, enemies, this.range, this.policy.styleSafe);
       if (step) return go(step);
     }
-    const weapon = weapons[style];
     const budget = this.policy.paced ? 1 : 2;
-    if (engine.playerEquipment.weapon !== weapon.id) {
-      if (clicks >= budget) return result();
-      const inventoryIndex = engine.inventory.findIndex((item) => item?.id === weapon.id);
-      if (inventoryIndex < 0) throw new Error(`Missing ${weapon.name} in Waves Max.`);
-      input({
-        kind: 'action',
-        action: { type: 'equipFromInventory', slot: 'weapon', itemId: weapon.id, inventoryIndex },
-      });
-      notes.push(`Equip ${weapon.name}`);
-    }
-    const kit =
-      style === 'melee'
-        ? ([
-            ['amulet', 29804, 'Rancour'],
-            ['ring', 28307, 'Ultor'],
-            ['cape', 21295, 'Infernal cape'],
-            ['hands', 22981, 'Ferocious gloves'],
-          ] as const)
-        : style === 'range'
-          ? ([
-              ['amulet', 33639, 'Rupture'],
-              ['ring', 28310, 'Venator ring'],
-              ['cape', 28955, 'Quiver'],
-              ['hands', 26235, 'Vambraces'],
-            ] as const)
-          : ([
-              ['amulet', 12002, 'Occult'],
-              ['hands', 31106, 'Confliction gauntlets'],
-            ] as const);
-    for (const [slot, itemId, label] of kit) {
-      // Also test a lower-input option. Its damage rolls, extra swings and
-      // incoming attacks still have to beat the complete gear switch.
-      if (this.policy.lightSwitches && slot !== 'amulet') continue;
-      if (engine.playerEquipment[slot] === itemId) continue;
-      if (clicks >= budget) return result();
-      const inventoryIndex = engine.inventory.findIndex((item) => item?.id === itemId);
-      if (inventoryIndex < 0) throw new Error(`Missing ${label} in Waves Max.`);
-      input({ kind: 'action', action: { type: 'equipFromInventory', slot, itemId, inventoryIndex } });
-      notes.push(label);
-    }
-    if (clicks >= budget) return result();
-    if (!engine.boostPrayers.includes(weapon.prayer)) {
-      input({ kind: 'action', action: { type: 'offensivePrayer', prayer: weapon.prayer } });
-      notes.push(weapon.prayer);
-    }
+    if (!equipForStyle(style, budget)) return result();
     // Keep moving on any tick where standing still would let a Fremennik attack next tick.
     if (imminentWarband || state.playerAttackCooldown > 1 || clicks >= budget) return result();
     // Wait behind cover for the melee switch or approaching warbander rather than running out.

@@ -1,6 +1,6 @@
 {
   "name": "scimgg",
-  "version": "1.6.0",
+  "version": "1.6.1",
   "private": true,
   "description": "Standalone OSRS combat practice simulator",
   "license": "MIT",

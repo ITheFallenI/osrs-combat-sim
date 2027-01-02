@@ -507,4 +507,28 @@ describe.skipIf(skipWithoutRealCache('pinned'))('full-room solver with Waves Max
       });
     }
   });
+
+  it.each([
+    1, 11,
+  ])('prefers Full L for Least effort on Shockwave + Javelin even with T+66 Minotaur and Shaman (Wave %i)', {
+    timeout: REAL_CACHE_TEST_TIMEOUT_MS,
+  }, (waveNumber) => {
+    const scenario: CustomScenarioConfig = {
+      ...nwFullL,
+      waveNumber,
+      reinforcements: ['minotaur', 'serpentShaman'],
+    };
+    const search = searchColosseumRoom(scenario, loader);
+    let result = search.next();
+    while (!result.done) result = search.next();
+    const easy = result.value.easiest!;
+    expect(easy.name).toContain('Full L');
+    expect(easy.fight).toMatchObject({ outcome: 'clear', kills: 4, offPrayer: 0, damage: 0 });
+    expect(easy.consecutiveSwitches).toBe(0);
+    expect(easy.switchCount).toBeLessThanOrEqual(4);
+    expect(easy.randomMovementTick).toBeUndefined();
+    expect(recordSolve(scenario, easy, undefined, undefined, loader).frames.at(-1)?.state.encounter).toMatchObject({
+      state: { run: { stage: 'intermission' } },
+    });
+  });
 });
